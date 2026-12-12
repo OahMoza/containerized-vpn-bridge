@@ -40,23 +40,54 @@
 本方案把 VPN 客户端挪进容器，让它只负责"出口"，接收方从"整机流量"缩小成
 "显式发到 `127.0.0.1:<socks_port>` 的请求"，两个争抢点同时消失。
 
+```mermaid
+flowchart LR
+    client["浏览器 / 桌面客户端"]
+
+    subgraph host["Windows 主机"]
+        direction TB
+        clash["Clash 客户端<br/>系统代理 :7890 · TUN"]
+        match{"按目标<br/>匹配规则"}
+        vpnNode["CorpVPN 节点"]
+        socks[["127.0.0.1:1080<br/>SOCKS5 入口"]]
+    end
+
+    subgraph box["容器 · 独立网络命名空间"]
+        direction TB
+        agent["VPN 客户端进程"]
+        tun["虚拟网卡 + 路由表<br/>（影响范围被关在这里）"]
+    end
+
+    direct(["公网"])
+    airport["机场节点"]
+    intranet["企业内网服务"]
+
+    client -->|"系统代理"| clash
+    clash --> match
+    match -->|"内网域名"| vpnNode
+    match -->|"DIRECT 规则"| direct
+    match -->|"其余流量"| airport
+    vpnNode --> socks
+    socks -->|"本机回环"| agent
+    agent --> tun
+    tun -->|"加密隧道"| intranet
+    airport --> direct
+
+    classDef branch fill:#f6f8fa,stroke:#57606a,color:#24292f;
+    classDef container fill:#fff8e1,stroke:#bf8700,color:#7a4f01;
+    classDef external fill:#eef6ff,stroke:#0969da,color:#0a3069;
+    class match branch;
+    class agent,tun container;
+    class intranet,direct,airport external;
 ```
-                 ┌──────────────────────────────┐
- 浏览器 / 客户端 │                              │
-      │          │  Windows 主机                 │
-      └─系统代理─►  Clash 客户端 (7890)            │
-                 │      │                        │
-                 │      ├─ 内网域名 ──┐           │
-                 │      ├─ 直连规则 ──┤           │
-                 │      └─ 其余 ──► 机场节点      │
-                 │                   │            │
-                 │   ┌───────────────▼─────────┐  │
-                 │   │ 127.0.0.1:1080 (SOCKS5) │  │
-                 │   │ Kiri 容器: VPN 客户端    │  │
-                 │   │   └─ 隧道 ──► 内网       │  │
-                 │   └─────────────────────────┘  │
-                 └──────────────────────────────┘
-```
+
+读图要点：
+
+- **规则匹配发生在外层**。Clash 只看目标，决定"这个请求归谁"，不关心里面是什么协议。
+- **内网流量走的是"本机回环"**，不出网卡。这是本方案与"VPN 接管整机"最本质的区别：
+  隧道能力被收敛成了一个 `127.0.0.1` 上的端口。
+- **容器那一块是唯一的污染源**。它建虚拟网卡、改路由表、改 DNS，但全部发生在自己的
+  网络命名空间里，宿主的路由表不受影响。
 
 ---
 
@@ -221,7 +252,33 @@ docker exec vpn sh -c 'kill -HUP $(pgrep -x danted | head -1)'
 于是查询被 Clash 劫持。Clash 再按自己的 `nameserver-policy` 去查内网 DNS——
 而那个查询同样要过 TUN。链路一旦不闭环，就表现为"时好时坏"。
 
-**写死 hosts 是唯一不依赖这条链路的方法**，这也是第 4.2 节的关键地位。
+一条查询实际经历的路径：
+
+```mermaid
+flowchart TB
+    proc["容器内进程<br/>（SOCKS5 代理服务发起解析）"]
+    docker["Docker 内嵌 DNS<br/>172.17.0.1"]
+    wins["Windows 主机 DNS"]
+    tun["Clash TUN<br/>（默认路由被它接管）"]
+    fake["返回 198.18.x.x<br/>→ 内网域名必然连不上"]
+    policy["nameserver-policy<br/>指向的内网 DNS"]
+    loop["这次查询本身<br/>同样要经过 TUN"]
+
+    proc -->|"UDP :53"| docker
+    docker --> wins
+    wins --> tun
+    tun -->|"fake-ip 先应答"| fake
+    tun -->|"按策略转发"| policy
+    policy -.->|"链路成环"| loop
+    loop -.-> tun
+
+    style fake fill:#ffebe9,stroke:#cf222e,color:#82071e
+    style loop fill:#ffebe9,stroke:#cf222e,color:#82071e
+```
+
+**结论**：这条链路有两个不稳定出口——fake-ip 会抢先返回假地址，
+而"按策略转发"那一步又会绕回 TUN。所以只靠 DNS 永远有水不稳的时候，
+这也是为什么第 4.2 节的 hosts 映射不能省：**写死地址是唯一不依赖这条链路的方法**。
 
 ---
 
