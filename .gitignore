@@ -1,0 +1,23 @@
+# 本地实际配置：包含真实内网域名、IP、凭据，绝不提交
+override.js
+*.local.js
+config.yaml
+config.yml
+
+# 凭据类
+.env
+*.env
+*.pem
+*.key
+*credentials*
+
+# 提交时容易夹带的统计与备份
+*.log
+*.bak
+*~
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.idea/
+.vscode/
