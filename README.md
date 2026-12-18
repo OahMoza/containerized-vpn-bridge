@@ -447,6 +447,7 @@ curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
 | `scripts/check-atrust-tunnel.sh` | 验证隧道是否真的建立（看路由条数，不看进程） |
 | `scripts/check-both-paths.sh` | 双线路对照验收 |
 | `examples/ttcloud-atrust-override.example.js` | 分流客户端覆写脚本：外部网络版（走容器） |
+| `examples/ttcloud-atrust-override.example.yaml` | 同上，YAML 版 —— 给不支持 JS 覆写脚本的客户端（Clash for Windows 等） |
 | `examples/ttcloud-direct-override.example.js` | 分流客户端覆写脚本：办公网版（直连） |
 
 ### 文档站点

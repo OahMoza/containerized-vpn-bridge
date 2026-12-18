@@ -1,0 +1,49 @@
+# 分流客户端覆写配置 —— YAML 版（等效于 ttcloud-atrust-override.example.js）
+#
+# 用途：给**不支持 JS 覆写脚本**的 mihomo 系客户端使用。
+#   - Clash Verge Rev / TTCloud / Mihomo Party：类型选「合并 / Merge」，把本文件内容粘进去
+#   - FlClash / NekoRay 等：找到「覆写 / Override」入口，类型选 YAML / Merge
+#   - Clash for Windows：只有 YAML 覆写（无 JS），用本文件
+#
+# 效果与 JS 版完全一致：把公司内网域名指向容器里的 aTrust 隧道。
+#
+# ⚠️ 两个注意点：
+#   1. 合并策略各家不同。如果客户端的 dns 是**整体覆盖**而不是深度合并，
+#      请把这里的 dns 段手动补到订阅自带的 dns 段里，别整段替换。
+#   2. 合并后同样需要**重新激活订阅 / 重启客户端**才会生效。
+#      选完不重开 = 不生效，这是最常见的"配了但没用"。
+
+prepend-proxies:
+  - name: "aTrust-Proxy"
+    type: socks5
+    server: "127.0.0.1"
+    port: 1080
+    udp: true
+
+prepend-rules:
+  # 保险丝：aTrust 客户端自己连网关的流量必须直连，
+  # 否则隧道会被上层分流绕回自己、连不上。
+  - "IP-CIDR,<vpn_gateway_ip>/32,DIRECT"
+  # 内网系统走 aTrust 隧道
+  - "DOMAIN-SUFFIX,<internal_test_domain>,aTrust-Proxy"
+  - "DOMAIN-SUFFIX,<internal_corp_domain>,aTrust-Proxy"
+  # 内网 DNS 自己的查询也要走隧道，否则解析拿不到内网结果
+  - "IP-CIDR,<internal_dns>/32,aTrust-Proxy"
+  # 对外站点保持直连（注意顺序：必须在上面这些规则之后）
+  - "DOMAIN-SUFFIX,<public_site>,DIRECT"
+  - "DOMAIN-SUFFIX,<test_root_domain>,DIRECT"
+
+hosts:
+  # 直接给出内网地址，绕开整条 DNS 链路。键写 "+.域名" 或完整主机名，
+  # **"*.域名" 无效**（mihomo 内核实测）。
+  "+.<internal_test_domain>": "<internal_gateway_ip>"
+  "<host1>.<internal_corp_domain>": "<ip1>"
+  "<host2>.<internal_corp_domain>": "<ip2>"
+
+dns:
+  fake-ip-filter:
+    - "+.<internal_test_domain>"
+    - "+.<internal_corp_domain>"
+  nameserver-policy:
+    "+.<internal_test_domain>": "<internal_dns>"
+    "+.<internal_corp_domain>": "<internal_dns>"

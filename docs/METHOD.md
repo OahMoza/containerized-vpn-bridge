@@ -159,6 +159,47 @@ curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
 
 ---
 
+## 客户端兼容：各家分流客户端怎么贴覆写
+
+覆写脚本用的是 mihomo 系的通用格式（`function main(config)`），**客户端不是问题的关键**——
+只要内核是 mihomo / Clash.Meta，就都支持。差异只在"入口在哪"和"要不要重新激活"。
+
+### 怎么判断支不支持
+
+| 现象 | 结论 |
+|---|---|
+| 覆写类型里有「脚本 / Script」选项 | 支持 JS 版，用 `examples/ttcloud-atrust-override.example.js` |
+| 只有「合并 / Merge / YAML」 | 用 YAML 版 `examples/ttcloud-atrust-override.example.yaml` |
+| 覆写里能直接写 `hosts:` / `prepend-rules:` | 同上，YAML 版 |
+
+### 各家入口（以实际版本为准）
+
+| 客户端 | 入口 | 注意 |
+|---|---|---|
+| Clash Verge Rev | 订阅 → 编辑扩展配置 → 类型「脚本」/「合并」 | 有扩展配置（Merge/Script/Rules/Proxies/Groups）五类 |
+| TTCloud | 用户中心 → 覆写 → 模式选「脚本」或「自定义」 | 覆写模式三选一：标准 / 脚本 / 自定义 |
+| Mihomo Party | 覆写 → 新建 → 类型 Script 或 Merge | — |
+| FlClash | 配置 → 覆写 / Override | 版本差异较大，以实际界面为准 |
+| Clash for Windows | Profiles → 覆写（仅 YAML，无 JS） | 用 YAML 版 |
+
+### 不管哪家，流程都是这三步
+
+1. **新建覆写**（脚本或合并），把对应文件内容贴进去，保存。
+2. **重新激活订阅 / 重启客户端** —— 这一步最容易漏。
+   配置只在客户端启动或应用订阅时才重新渲染，**选完不重开就是不生效**。
+3. **验证最终生效的配置**，别只看"脚本保存成功"，也不要看数据库里的绑定：
+
+   ```bash
+   # 找到客户端的运行时配置目录，grep 这几项
+   rg -A3 'hosts:'   <配置目录>/config.yaml
+   rg 'aTrust-Proxy' <配置目录>/config.yaml
+   rg -A6 '^rules:'  <配置目录>/config.yaml
+   ```
+
+   看到节点、hosts、置顶规则都在，才算真的生效。
+
+---
+
 ## 排障速查
 
 | 症状 | 先查这个 |
