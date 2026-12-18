@@ -222,3 +222,105 @@ docker exec <container> sh -c 'ip route show table all | grep -c "dev utun0"'
 进程照样在跑，但拿不到路由。
 
 **处理**：以**路由表条数**为准，不以进程为准。
+
+---
+
+## 11. hosts 写死了，域名还是走了假地址
+
+**症状**
+
+`hosts` 里明明写好了内网地址，浏览器访问还是拿不到那个 IP。
+
+**容易误判成**：hosts 语法写错了，或者 `use-hosts` 没开。
+
+**真正原因**：**键的写法**。mihomo 内核的 `hosts` 支持
+
+- 完整主机名：`"oa.corp.internal": "10.0.0.1"`
+- 域名及其所有子域：`"+.corp.internal": "10.0.0.1"`
+
+但**不支持** `"*.corp.internal"` 这种星号写法 —— 它会被当成一个字面域名，永远匹配不上。
+而 `"+.corp.internal"` 在 `fake-ip-filter` / `nameserver-policy` 里又是合法的，
+所以很容易把两处的写法混用。
+
+**实测对照**（同一份配置，只改 hosts 的键）：
+
+| 键 | 结果 |
+|---|---|
+| 无 hosts | 拿到 fake-ip `198.18.x.x` |
+| `"<host>.<internal_test_domain>"` | 命中 → 真实 IP |
+| `"+.sit.<internal_test_domain>"` | 命中 → 真实 IP |
+| `"*.sit.<internal_test_domain>"` | **不命中** → fake-ip |
+
+**处理**：`hosts` 一律写 `"+.域名"` 或完整主机名，别写 `"*.域名"`。
+
+> 顺带一提：`/dns/query` 这类调试接口走的是 DNS 服务器那条路，
+> **不经过 hosts**。验证 hosts 是否生效，要看连接实际打到了哪个 IP，
+> 而不是看 DNS 查询返回什么。
+
+---
+
+## 12. 覆写脚本配好了，运行时配置里却查无此物
+
+**症状**
+
+在客户端里选了覆写脚本、数据库里也确认绑定正确，
+但最终生效的配置文件里既没有脚本加的节点，也没有脚本加的规则。
+
+**容易误判成**：脚本写错了，或者客户端有 bug。
+
+**真正原因**：**配置没有重新生成**。客户端只在特定时机（启动核心、更新订阅、
+手动应用）才把「订阅 + 覆写」渲染成运行时配置。选完脚本不等于配置已经重建。
+
+**处理**
+
+```powershell
+# 看运行时配置里到底有没有脚本的痕迹
+rg -A3 'hosts:' "$env:APPDATA\<客户端目录>\config.yaml"
+rg '<脚本里定义的节点名>' "$env:APPDATA\<客户端目录>\config.yaml"
+```
+
+没有 → 退出客户端重开（或重新应用配置），再查一次。
+**不要只看"脚本保存成功"，也不要看数据库里的绑定——那只是意图，不是结果。**
+
+---
+
+## 13. 容器里的域名解析被宿主的假地址污染
+
+**症状**
+
+容器内的代理服务能连外网，但解析内网域名时拿到 `198.18.x.x`，
+连过去直接握手失败。用 IP + Host 头访问同一个站点却正常。
+
+**容易误判成**：隧道没建好，或者站点挂了。
+
+**真正原因**：容器默认 `nameserver 172.17.0.1`（Docker 内嵌 DNS），
+查询转给宿主；而宿主开着分流客户端的 TUN + `dns-hijack: any:53`，
+**容器里的 DNS 查询同样被 fake-ip 处理**。容器拿到假地址，
+容器里又没有到 `198.18.0.0/16` 的路由，必然连不上。
+
+**怎么确认真凶**：看客户端自己的 DNS 日志（aTrust 在
+`/root/.aTrust/logs/xtunnel/dnsproxyAccess.log`），长这样：
+
+```json
+{"type":"dns response","domain":"vpn.example.cn","answers":["vpn.example.cn. 1 IN A 198.18.0.4"],
+ "ds":{"type":"outer@172.17.0.1:53"}}
+```
+
+`outer@172.17.0.1:53` 就是"我转给宿主，宿主给了我一个假地址"。
+
+**处理**
+
+```bash
+# ① 让容器用自己的 DNS（内网 DNS 经隧道可达）
+docker exec -u root <container> sh -c \
+  "printf 'nameserver <内网DNS>\nnameserver 223.5.5.5\n' > /etc/resolv.conf"
+
+# ② 清代理服务的缓存，否则它还拿着旧假地址
+docker exec <container> sh -c 'kill -HUP $(pgrep -x danted | head -1)'
+```
+
+想一劳永逸就在 `docker run` 时加 `--dns <内网DNS>`。
+
+**另一条正路**：让上层分流客户端的 `hosts` 写死内网地址。
+上层自己解析出 IP 再交给 SOCKS5，容器**压根不需要解析域名**，
+污染自然绕开。这也是 hosts 那层为什么不能省。
