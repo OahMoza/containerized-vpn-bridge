@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>containerized-vpn-bridge</title>
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1f2328; --muted:#656d76; --border:#d0d7de;
+    --card:#f6f8fa; --accent:#0969da; --code-bg:#f6f8fa;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --border:#30363d;
+      --card:#161b22; --accent:#58a6ff; --code-bg:#161b22;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{display:flex;min-height:100vh}
+  nav{width:300px;flex:0 0 300px;border-right:1px solid var(--border);
+    padding:24px 16px;overflow-y:auto;height:100vh;position:sticky;top:0}
+  nav h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
+  .nav-item{display:block;padding:6px 10px;border-radius:6px;font-weight:600;
+    color:var(--fg);text-decoration:none}
+  .nav-item:hover{background:var(--card);color:var(--accent)}
+  .nav-sub{display:block;padding:3px 10px;border-radius:6px;font-size:13px;color:var(--muted);
+    text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-sub:hover{color:var(--accent);background:var(--card)}
+  main{flex:1;padding:40px 48px 120px;max-width:1100px}
+  .hero{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:32px}
+  .hero h1{margin:0 0 6px;font-size:28px}
+  .hero p{margin:0;color:var(--muted)}
+  .doc{margin:0 0 56px;padding-top:8px}
+  .doc-title{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);
+    border:1px solid var(--border);border-radius:999px;display:inline-block;
+    padding:2px 10px;margin-bottom:18px;background:var(--card)}
+  h1,h2,h3,h4{line-height:1.35;scroll-margin-top:16px}
+  h2{border-bottom:1px solid var(--border);padding-bottom:8px;margin-top:40px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{background:var(--code-bg);border:1px solid var(--border);border-radius:5px;
+    padding:1px 5px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
+    padding:14px 16px;overflow:auto}
+  pre code{background:none;border:0;padding:0;font-size:12.5px;line-height:1.6}
+  blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--border);
+    background:var(--card);color:var(--muted);border-radius:0 6px 6px 0}
+  blockquote p{margin:6px 0}
+  table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}
+  th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+  th{background:var(--card)}
+  .table-wrap{overflow-x:auto}
+  hr{border:0;border-top:1px solid var(--border);margin:28px 0}
+  input[type=checkbox]{margin-right:6px}
+  .mermaid{background:var(--code-bg)}
+  @media (max-width:900px){
+    .wrap{flex-direction:column}
+    nav{position:static;width:100%;flex:none;height:auto;border-right:0;border-bottom:1px solid var(--border)}
+    main{padding:24px 18px 80px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <h2>目录</h2>
+    <a class="nav-item" href="#undefined">总览</a><a class="nav-sub" href="#容器隔离远程接入客户端与-clash-共存组网" style="padding-left:14px">容器隔离远程接入客户端，与 Clash 共存组网</a><a class="nav-sub" href="#1-这个方案解决什么" style="padding-left:26px">1. 这个方案解决什么</a><a class="nav-sub" href="#2-前置条件" style="padding-left:26px">2. 前置条件</a><a class="nav-sub" href="#3-部署容器" style="padding-left:26px">3. 部署容器</a><a class="nav-sub" href="#31-启动" style="padding-left:38px">3.1 启动</a><a class="nav-sub" href="#32-登录" style="padding-left:38px">3.2 登录</a><a class="nav-sub" href="#4-分流客户端配置" style="padding-left:26px">4. 分流客户端配置</a><a class="nav-sub" href="#41-三条规则顺序不能乱" style="padding-left:38px">4.1 三条规则（顺序不能乱）</a><a class="nav-sub" href="#42-hosts-映射最关键的一层" style="padding-left:38px">4.2 hosts 映射（最关键的一层）</a><a class="nav-sub" href="#43-dns-兜底" style="padding-left:38px">4.3 DNS 兜底</a><a class="nav-sub" href="#44-应用" style="padding-left:38px">4.4 应用</a><a class="nav-sub" href="#5-为什么三层都要配原理解释" style="padding-left:26px">5. 为什么三层都要配（原理解释）</a><a class="nav-sub" href="#51-fake-ip-会污染内网域名" style="padding-left:38px">5.1 fake-ip 会污染内网域名</a><a class="nav-sub" href="#52-容器里的-dns-服务不读-etchosts" style="padding-left:38px">5.2 容器里的 DNS 服务不读 `/etc/hosts`</a><a class="nav-sub" href="#53-宿主的-tun-会接管容器的-dns-查询" style="padding-left:38px">5.3 宿主的 TUN 会接管容器的 DNS 查询</a><a class="nav-sub" href="#6-验收方法" style="padding-left:26px">6. 验收方法</a><a class="nav-sub" href="#7-日常运维" style="padding-left:26px">7. 日常运维</a><a class="nav-sub" href="#在办公网-vs-在外部网络" style="padding-left:38px">在办公网 vs 在外部网络</a><a class="nav-sub" href="#常见故障速查" style="padding-left:38px">常见故障速查</a><a class="nav-sub" href="#客户端重启的坑" style="padding-left:38px">客户端重启的坑</a><a class="nav-sub" href="#8-安全边界" style="padding-left:26px">8. 安全边界</a><a class="nav-sub" href="#9-已知限制" style="padding-left:26px">9. 已知限制</a><a class="nav-sub" href="#10-主要组件" style="padding-left:26px">10. 主要组件</a><a class="nav-sub" href="#11-移植这套思路能套到哪些组合" style="padding-left:26px">11. 移植：这套思路能套到哪些组合</a><a class="nav-sub" href="#111-判断标准先看这一条" style="padding-left:38px">11.1 判断标准（先看这一条）</a><a class="nav-sub" href="#112-三层零件的替换关系" style="padding-left:38px">11.2 三层零件的替换关系</a><a class="nav-sub" href="#113-三层配置里哪层是通用的" style="padding-left:38px">11.3 三层配置里哪层是通用的</a><a class="nav-sub" href="#114-唯一不变的三件事" style="padding-left:38px">11.4 唯一不变的三件事</a><a class="nav-sub" href="#12-配套文档" style="padding-left:26px">12. 配套文档</a><a class="nav-sub" href="#文档站点" style="padding-left:38px">文档站点</a><a class="nav-item" href="#undefined">ATRUST-DEPLOY</a><a class="nav-sub" href="#atrust-容器化部署-ttcloud-对接方案" style="padding-left:14px">aTrust 容器化部署 · ttcloud 对接方案</a><a class="nav-sub" href="#0-现状实测" style="padding-left:26px">0. 现状（实测）</a><a class="nav-sub" href="#已有的运行参数复现用" style="padding-left:38px">已有的运行参数（复现用）</a><a class="nav-sub" href="#1-目标架构" style="padding-left:26px">1. 目标架构</a><a class="nav-sub" href="#2-镜像与容器参数" style="padding-left:26px">2. 镜像与容器参数</a><a class="nav-sub" href="#21-镜像" style="padding-left:38px">2.1 镜像</a><a class="nav-sub" href="#22-启动-重建" style="padding-left:38px">2.2 启动 / 重建</a><a class="nav-sub" href="#23-登录态持久化的坑" style="padding-left:38px">2.3 登录态持久化的坑</a><a class="nav-sub" href="#3-与-ttcloud-已有脚本的对接" style="padding-left:26px">3. 与 ttcloud 已有脚本的对接</a><a class="nav-sub" href="#31-接口只有一个socks5-节点" style="padding-left:38px">3.1 接口只有一个：SOCKS5 节点</a><a class="nav-sub" href="#32-两份脚本一键切换" style="padding-left:38px">3.2 两份脚本，一键切换</a><a class="nav-sub" href="#33-容器-宿主网络怎么互通" style="padding-left:38px">3.3 容器 ↔ 宿主网络怎么互通</a><a class="nav-sub" href="#34-容器内的-dns-会被宿主的-fake-ip-污染真实踩过的坑" style="padding-left:38px">3.4 容器内的 DNS 会被宿主的 fake-ip 污染（真实踩过的坑）</a><a class="nav-sub" href="#35-ttcloud-侧必须先检查的三件事" style="padding-left:38px">3.5 ttcloud 侧必须先检查的三件事</a><a class="nav-sub" href="#4-部署后进容器-用公司域名登录" style="padding-left:26px">4. 部署后：进容器 + 用公司域名登录</a><a class="nav-sub" href="#41-进容器" style="padding-left:38px">4.1 进容器</a><a class="nav-sub" href="#42-用公司域名登录" style="padding-left:38px">4.2 用公司域名登录</a><a class="nav-sub" href="#43-立刻验证别跳过" style="padding-left:38px">4.3 立刻验证（别跳过）</a><a class="nav-sub" href="#44-登录常见问题" style="padding-left:38px">4.4 登录常见问题</a><a class="nav-sub" href="#5-验收" style="padding-left:26px">5. 验收</a><a class="nav-sub" href="#6-注意事项清单" style="padding-left:26px">6. 注意事项清单</a><a class="nav-sub" href="#7-回滚" style="padding-left:26px">7. 回滚</a><a class="nav-sub" href="#8-现在还差什么" style="padding-left:26px">8. 现在还差什么</a><a class="nav-item" href="#undefined">METHOD</a><a class="nav-sub" href="#方法总结容器化远程接入客户端-分流客户端共存" style="padding-left:14px">方法总结：容器化远程接入客户端 + 分流客户端共存</a><a class="nav-sub" href="#一句话结论" style="padding-left:26px">一句话结论</a><a class="nav-sub" href="#架构" style="padding-left:26px">架构</a><a class="nav-sub" href="#落地清单" style="padding-left:26px">落地清单</a><a class="nav-sub" href="#①-容器侧" style="padding-left:38px">① 容器侧</a><a class="nav-sub" href="#②-客户端登录" style="padding-left:38px">② 客户端登录</a><a class="nav-sub" href="#③-分流客户端侧三个配置顺序不能乱" style="padding-left:38px">③ 分流客户端侧：三个配置，顺序不能乱</a><a class="nav-sub" href="#④-验收两条线路对照" style="padding-left:38px">④ 验收：两条线路对照</a><a class="nav-sub" href="#排障速查" style="padding-left:26px">排障速查</a><a class="nav-sub" href="#五个最容易踩的坑" style="padding-left:26px">五个最容易踩的坑</a><a class="nav-sub" href="#两种工作模式" style="padding-left:26px">两种工作模式</a><a class="nav-sub" href="#移植到其他组合" style="padding-left:26px">移植到其他组合</a><a class="nav-sub" href="#部署检查表" style="padding-left:26px">部署检查表</a><a class="nav-item" href="#undefined">PITFALLS</a><a class="nav-sub" href="#踩坑记录" style="padding-left:14px">踩坑记录</a><a class="nav-sub" href="#1-内网域名解析出-19818xx" style="padding-left:26px">1. 内网域名解析出 `198.18.x.x`</a><a class="nav-sub" href="#2-按域名访问必挂按-ip-host-头却正常" style="padding-left:26px">2. 按域名访问必挂，按 IP + Host 头却正常</a><a class="nav-sub" href="#3-改了-dns-配置仍然不通" style="padding-left:26px">3. 改了 DNS 配置，仍然不通</a><a class="nav-sub" href="#4-在容器里写-etchosts-没用" style="padding-left:26px">4. 在容器里写 `/etc/hosts` 没用</a><a class="nav-sub" href="#5-解析时好时坏同一域名一会儿通一会儿不通" style="padding-left:26px">5. 解析时好时坏，同一域名一会儿通一会儿不通</a><a class="nav-sub" href="#6-并发验收时大面积失败" style="padding-left:26px">6. 并发验收时大面积失败</a><a class="nav-sub" href="#7-重启客户端后所有请求都超时包括直连" style="padding-left:26px">7. 重启客户端后，所有请求都超时（包括直连）</a><a class="nav-sub" href="#8-内网规则配了但流量被泛域名直连规则吃掉" style="padding-left:26px">8. 内网规则配了，但流量被泛域名直连规则吃掉</a><a class="nav-sub" href="#9-容器重建后要重新登录" style="padding-left:26px">9. 容器重建后要重新登录</a><a class="nav-sub" href="#10-隧道进程在但路由只有个位数" style="padding-left:26px">10. 隧道进程在，但路由只有个位数</a><a class="nav-sub" href="#11-hosts-写死了域名还是走了假地址" style="padding-left:26px">11. hosts 写死了，域名还是走了假地址</a><a class="nav-sub" href="#12-覆写脚本配好了运行时配置里却查无此物" style="padding-left:26px">12. 覆写脚本配好了，运行时配置里却查无此物</a><a class="nav-sub" href="#13-容器里的域名解析被宿主的假地址污染" style="padding-left:26px">13. 容器里的域名解析被宿主的假地址污染</a>
+  </nav>
+  <main>
+    <div class="hero">
+      <h1>containerized-vpn-bridge</h1>
+      <p>容器隔离远程接入客户端，与 Clash 共存组网 —— 文档与脚本</p>
+    </div>
+    <section class="doc" id="undefined"><div class="doc-title">README.md</div><h1 id="容器隔离远程接入客户端与-clash-共存组网">容器隔离远程接入客户端，与 Clash 共存组网</h1>
+<blockquote>[object Object]</blockquote>
+<p>在一台 Windows 机器上，同时使用 Clash 类客户端（TUN 模式）和企业内网 VPN 客户端， 把 VPN 收进容器、对外暴露一个本机 SOCKS5 端口，再由 Clash 按域名分流。</p>
+<p>这样 VPN 客户端不再是&quot;抢整机路由和 DNS 的怪物&quot;，而是一个可以随时增删的普通出口节点。</p>
+<blockquote>[object Object]</blockquote>
+<p><strong>先说清楚这份文档是什么。</strong></p>
+<p>它是一套<strong>组网思路</strong>，不是某个产品的说明文档。文中提到的容器运行时、VPN 客户端、 分流工具都只是用来落地的参考实现——换成任何&quot;会在本机建虚拟网卡、会改路由表或 DNS&quot; 的远程接入客户端，思路一模一样。第 11 节给了对应的映射关系。</p>
+<p>真正值得拿走的是三句话：</p>
+<ol>
+<li><strong>把会抢路由的客户端关进容器</strong>，它的影响范围就从&quot;整台电脑&quot;缩成&quot;一个转发端口&quot;。</li>
+<li><strong>在容器边缘暴露一个本机代理端口</strong>，让上层分流工具把它当普通节点使用。</li>
+<li><strong>让上层按目标地址选路</strong>，内网走容器，其余走原有机场。</li>
+</ol>
+<p>剩下的所有细节——三层配置、hosts 写死地址、清解析缓存——都是这三句话在现实里 撞到 DNS 污染和进程缓存之后，必须补上的补丁。</p>
+<hr>
+<h2 id="1-这个方案解决什么">1. 这个方案解决什么</h2>
+<p>本机同时装 Clash TUN 和 VPN 客户端时，典型症状：</p>
+<ul>
+<li>内网域名时通时不通，重启一次也许就好了</li>
+<li>网页能打开，桌面客户端连不上同一条业务接口</li>
+<li>内网域名解析出一个 <code>198.18.x.x</code> 之类的怪地址</li>
+<li>两边互相改路由表，谁最后启动谁说了算</li>
+</ul>
+<p>根因只有两条：<strong>路由表争抢</strong> 和 <strong>DNS 争抢</strong>。</p>
+<p>本方案把 VPN 客户端挪进容器，让它只负责&quot;出口&quot;，接收方从&quot;整机流量&quot;缩小成 &quot;显式发到 <code>127.0.0.1:&amp;lt;socks_port&amp;gt;</code> 的请求&quot;，两个争抢点同时消失。</p>
+<pre class="mermaid" class="lang-mermaid">flowchart LR
+    client[&quot;浏览器 / 桌面客户端&quot;]
+
+    subgraph host[&quot;Windows 主机&quot;]
+        direction TB
+        clash[&quot;Clash 客户端&lt;br/&gt;系统代理 :7890 · TUN&quot;]
+        match{&quot;按目标&lt;br/&gt;匹配规则&quot;}
+        vpnNode[&quot;CorpVPN 节点&quot;]
+        socks[[&quot;127.0.0.1:1080&lt;br/&gt;SOCKS5 入口&quot;]]
+    end
+
+    subgraph box[&quot;容器 · 独立网络命名空间&quot;]
+        direction TB
+        agent[&quot;VPN 客户端进程&quot;]
+        tun[&quot;虚拟网卡 + 路由表&lt;br/&gt;（影响范围被关在这里）&quot;]
+    end
+
+    direct([&quot;公网&quot;])
+    airport[&quot;机场节点&quot;]
+    intranet[&quot;企业内网服务&quot;]
+
+    client --&gt;|&quot;系统代理&quot;| clash
+    clash --&gt; match
+    match --&gt;|&quot;内网域名&quot;| vpnNode
+    match --&gt;|&quot;DIRECT 规则&quot;| direct
+    match --&gt;|&quot;其余流量&quot;| airport
+    vpnNode --&gt; socks
+    socks --&gt;|&quot;本机回环&quot;| agent
+    agent --&gt; tun
+    tun --&gt;|&quot;加密隧道&quot;| intranet
+    airport --&gt; direct
+
+    classDef branch fill:#f6f8fa,stroke:#57606a,color:#24292f;
+    classDef container fill:#fff8e1,stroke:#bf8700,color:#7a4f01;
+    classDef external fill:#eef6ff,stroke:#0969da,color:#0a3069;
+    class match branch;
+    class agent,tun container;
+    class intranet,direct,airport external;</pre>
+<p>读图要点：</p>
+<ul>
+<li><strong>规则匹配发生在外层</strong>。Clash 只看目标，决定&quot;这个请求归谁&quot;，不关心里面是什么协议。</li>
+<li><strong>内网流量走的是&quot;本机回环&quot;</strong>，不出网卡。这是本方案与&quot;VPN 接管整机&quot;最本质的区别：</li>
+</ul>
+<p>  隧道能力被收敛成了一个 <code>127.0.0.1</code> 上的端口。</p>
+<ul>
+<li><strong>容器那一块是唯一的污染源</strong>。它建虚拟网卡、改路由表、改 DNS，但全部发生在自己的</li>
+</ul>
+<p>  网络命名空间里，宿主的路由表不受影响。</p>
+<hr>
+<h2 id="2-前置条件">2. 前置条件</h2>
+<div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody><tr><td>系统</td><td>Windows 10/11 + WSL2</td></tr><tr><td>容器运行时</td><td>Kiri（本文以 Kiri 为例），或任何支持 <code>--device /dev/net/tun</code>、<code>--cap-add NET_ADMIN</code> 的 Linux 容器运行时</td></tr><tr><td>隧道客户端</td><td>企业提供的 SSL VPN 客户端，且有 Linux 版</td></tr><tr><td>分流客户端</td><td>支持 <code>fake-ip-filter</code>、<code>hosts</code>、JavaScript 覆写脚本的 Clash 系客户端</td></tr><tr><td>账号</td><td>可用的 VPN 账号</td></tr></tbody></table></div>
+<blockquote>[object Object]</blockquote>
+<hr>
+<h2 id="3-部署容器">3. 部署容器</h2>
+<h3 id="31-启动">3.1 启动</h3>
+<pre><code class="lang-bash">docker run -d \
+  --name vpn \
+  --restart unless-stopped \
+  --device /dev/net/tun \
+  --cap-add NET_ADMIN \
+  --sysctl net.ipv4.conf.default.route_localnet=1 \
+  -e PASSWORD=&lt;vnc_password&gt; \
+  -e USE_NOVNC=1 \
+  -v &lt;data_volume&gt;:/root \
+  -p 127.0.0.1:5901:5901 \
+  -p 127.0.0.1:18080:8080 \
+  -p 127.0.0.1:1080:1080 \
+  -p 127.0.0.1:8888:8888 \
+  &lt;vpn_image&gt;</code></pre>
+<p>要点：</p>
+<ul>
+<li><strong>所有 <code>-p</code> 都写 <code>127.0.0.1:</code></strong>。这些端口没有任何认证，</li>
+</ul>
+<p>  一旦对局域网开放，等于把公司内网挂到公网上。</p>
+<ul>
+<li><code>-v &amp;lt;data_volume&amp;gt;:/root</code> 保存登录状态。重建容器不必重新登录。</li>
+<li><code>-p 5901</code> 是 VNC，<code>-p 18080</code> 是 noVNC（浏览器版远程桌面），二者留一个就够。</li>
+<li>容器内 <code>1080</code> 是 SOCKS5，<code>8888</code> 是 HTTP 代理。本文用 SOCKS5。</li>
+</ul>
+<h3 id="32-登录">3.2 登录</h3>
+<ol>
+<li>浏览器打开 <code>http://127.0.0.1:18080/</code></li>
+<li>点 <strong>Connect</strong>，输入 <code>PASSWORD</code> 里的 VNC 密码</li>
+<li>在弹出的远程桌面里完成 VPN 登录</li>
+</ol>
+<p>登录成功后确认隧道状态：</p>
+<pre><code class="lang-bash">docker exec vpn sh -c 'ip -o link show dev &lt;tun_iface&gt;'
+docker exec vpn sh -c 'ip route show table all | grep -c &quot;dev &lt;tun_iface&gt;&quot;'</code></pre>
+<p>路由条数从个位数涨到几百条，说明隧道真正建立（而不是客户端进程起来了但没连上）。</p>
+<hr>
+<h2 id="4-分流客户端配置">4. 分流客户端配置</h2>
+<p>用一个 JavaScript 覆写脚本，做三件事：<strong>给出真实地址、指定解析器、声明规则</strong>。</p>
+<h3 id="41-三条规则顺序不能乱">4.1 三条规则（顺序不能乱）</h3>
+<pre><code class="lang-js">const leadingRules = [
+  &quot;DOMAIN-SUFFIX,&lt;internal_corp_domain&gt;,CorpVPN&quot;,   // 内网办公系统
+  &quot;DOMAIN-SUFFIX,&lt;internal_test_domain&gt;,CorpVPN&quot;,   // 内网测试环境
+  &quot;IP-CIDR,&lt;internal_dns&gt;/32,CorpVPN&quot;,              // 内网 DNS 自己也要走隧道
+  &quot;DOMAIN-SUFFIX,&lt;public_site&gt;,DIRECT&quot;,             // 对外站点保持直连
+  &quot;DOMAIN-SUFFIX,&lt;test_root_domain&gt;,DIRECT&quot;,
+];</code></pre>
+<p><strong>顺序是这套方案最容易翻车的地方。</strong> 客户端从上往下匹配， 如果 <code>&amp;lt;internal_corp_domain&amp;gt;</code> 和 <code>&amp;lt;test_root_domain&amp;gt;</code> 存在父子关系（例如 <code>a.corp.internal</code> 与 <code>internal</code>），泛域名直连规则放在前面就会把内网域名吃掉。</p>
+<h3 id="42-hosts-映射最关键的一层">4.2 hosts 映射（最关键的一层）</h3>
+<pre><code class="lang-js">config.hosts = config.hosts || {};
+Object.assign(config.hosts, {
+  &quot;+.&lt;internal_test_domain&gt;&quot;: &quot;&lt;internal_gateway_ip&gt;&quot;,
+  &quot;&lt;host1&gt;.&lt;internal_corp_domain&gt;&quot;: &quot;&lt;ip1&gt;&quot;,
+  &quot;&lt;host2&gt;.&lt;internal_corp_domain&gt;&quot;: &quot;&lt;ip2&gt;&quot;,
+});</code></pre>
+<p>为什么必须写死地址，见第 5 节。这一步做好了，整套方案就稳了。</p>
+<p><strong>多个系统共用一个网关 IP 是正常的</strong>：内网网关靠 Host 头区分 vhost， 所以十几个域名映射到同一个 IP 完全没问题。</p>
+<h3 id="43-dns-兜底">4.3 DNS 兜底</h3>
+<pre><code class="lang-js">config.dns[&quot;fake-ip-filter&quot;].push(&quot;+.&lt;internal_test_domain&gt;&quot;);
+config.dns[&quot;fake-ip-filter&quot;].push(&quot;+.&lt;internal_corp_domain&gt;&quot;);
+config.dns[&quot;nameserver-policy&quot;][&quot;+.&lt;internal_test_domain&gt;&quot;] = &quot;&lt;internal_dns&gt;&quot;;
+config.dns[&quot;nameserver-policy&quot;][&quot;+.&lt;internal_corp_domain&gt;&quot;] = &quot;&lt;internal_dns&gt;&quot;;</code></pre>
+<p>作用：即使 hosts 没覆盖到某个子域，解析也不会被塞进 fake-ip 池。</p>
+<p>完整示例见 <a href="./examples/override.example.js"><code>examples/override.example.js</code></a>。</p>
+<p>配套脚本：</p>
+<ul>
+<li><a href="./scripts/run-vpn-container.sh"><code>scripts/run-vpn-container.sh</code></a> — 启动或重建容器</li>
+<li><a href="./scripts/check-both-paths.sh"><code>scripts/check-both-paths.sh</code></a> — 双线路对照验收</li>
+</ul>
+<h3 id="44-应用">4.4 应用</h3>
+<p>脚本改完要<strong>重新加载客户端</strong>，并确认最终生效的配置真的变了：</p>
+<pre><code class="lang-bash"># 看客户端运行时真正生成的配置里有没有 hosts
+rg -A3 'hosts:' &lt;config_dir&gt;/config.yaml</code></pre>
+<p>只看&quot;脚本保存成功&quot;是不够的——脚本有可能没被执行，或者执行了但被订阅更新覆盖。</p>
+<hr>
+<h2 id="5-为什么三层都要配原理解释">5. 为什么三层都要配（原理解释）</h2>
+<h3 id="51-fake-ip-会污染内网域名">5.1 fake-ip 会污染内网域名</h3>
+<p>Clash 的 <code>fake-ip</code> 模式对所有域名返回一个 <code>198.18.x.x</code> 的假地址， 真正的解析推迟到出站时做。</p>
+<p>问题在于：<strong>这个假地址也会发给内网域名。</strong> 容器里的 VPN 代理拿到 <code>198.18.0.6</code>， 连过去当然不通——它需要的是真实内网 IP。</p>
+<p>更隐蔽的是 <strong>AAAA 查询</strong>：某些栈会把 IPv6 结果以 IPv4-mapped 形式返回 （<code>::ffff:198.18.0.6</code>），而 <code>getaddrinfo</code> 默认 IPv6 优先，于是&quot;按域名访问&quot;必挂， &quot;按 IP 访问&quot;却正常。这个不对称很容易让人误判成&quot;站点本身有问题&quot;。</p>
+<h3 id="52-容器里的-dns-服务不读-etchosts">5.2 容器里的 DNS 服务不读 <code>/etc/hosts</code></h3>
+<p>容器内的 SOCKS5 服务（本文镜像用 Dante）链接的是 <code>libresolv</code>， 它<strong>只读 <code>/etc/resolv.conf</code>，不读 <code>/etc/hosts</code></strong>。所以在容器里写 hosts 只能救 &quot;容器内直接访问&quot;，救不了&quot;经 SOCKS5 转发&quot;。</p>
+<p>而且 Dante 是长驻进程，<strong>会缓存解析结果</strong>。改了 DNS 之后它仍用旧的：</p>
+<pre><code class="lang-bash">docker exec vpn sh -c 'kill -HUP $(pgrep -x danted | head -1)'</code></pre>
+<p>这条命令是本文最值得记住的一条：内网访问突然全挂时，先清缓存再排查。</p>
+<h3 id="53-宿主的-tun-会接管容器的-dns-查询">5.3 宿主的 TUN 会接管容器的 DNS 查询</h3>
+<p>容器发出的 DNS 查询经 Docker 网桥到宿主机，宿主机默认路由又在 TUN 手里， 于是查询被 Clash 劫持。Clash 再按自己的 <code>nameserver-policy</code> 去查内网 DNS—— 而那个查询同样要过 TUN。链路一旦不闭环，就表现为&quot;时好时坏&quot;。</p>
+<p>一条查询实际经历的路径：</p>
+<pre class="mermaid" class="lang-mermaid">flowchart TB
+    proc[&quot;容器内进程&lt;br/&gt;（SOCKS5 代理服务发起解析）&quot;]
+    docker[&quot;Docker 内嵌 DNS&lt;br/&gt;172.17.0.1&quot;]
+    wins[&quot;Windows 主机 DNS&quot;]
+    tun[&quot;Clash TUN&lt;br/&gt;（默认路由被它接管）&quot;]
+    fake[&quot;返回 198.18.x.x&lt;br/&gt;→ 内网域名必然连不上&quot;]
+    policy[&quot;nameserver-policy&lt;br/&gt;指向的内网 DNS&quot;]
+    loop[&quot;这次查询本身&lt;br/&gt;同样要经过 TUN&quot;]
+
+    proc --&gt;|&quot;UDP :53&quot;| docker
+    docker --&gt; wins
+    wins --&gt; tun
+    tun --&gt;|&quot;fake-ip 先应答&quot;| fake
+    tun --&gt;|&quot;按策略转发&quot;| policy
+    policy -.-&gt;|&quot;链路成环&quot;| loop
+    loop -.-&gt; tun
+
+    style fake fill:#ffebe9,stroke:#cf222e,color:#82071e
+    style loop fill:#ffebe9,stroke:#cf222e,color:#82071e</pre>
+<p><strong>结论</strong>：这条链路有两个不稳定出口——fake-ip 会抢先返回假地址， 而&quot;按策略转发&quot;那一步又会绕回 TUN。所以只靠 DNS 永远有水不稳的时候， 这也是为什么第 4.2 节的 hosts 映射不能省：<strong>写死地址是唯一不依赖这条链路的方法</strong>。</p>
+<hr>
+<h2 id="6-验收方法">6. 验收方法</h2>
+<p>不要只看 HTTP 状态码，要<strong>两条线路对照</strong>：</p>
+<pre><code class="lang-bash"># A：走 Clash 系统代理（浏览器真实路径）
+curl -q --noproxy '' --proxy http://127.0.0.1:&lt;clash_port&gt; \
+     --connect-timeout 6 --max-time 15 -sS -k -o /dev/null \
+     -w '%{http_code}\n' 'https://&lt;internal_host&gt;/'
+
+# B：直连容器 SOCKS5（排除 Clash 干扰）
+curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
+     --connect-timeout 6 --max-time 15 -sS -k -o /dev/null \
+     -w '%{http_code}\n' 'https://&lt;internal_host&gt;/'</code></pre>
+<p>判定标准：</p>
+<div class="table-wrap"><table><thead><tr><th>A</th><th>B</th><th>结论</th></tr></thead><tbody><tr><td>200/302</td><td>200/302</td><td>正常</td></tr><tr><td>502</td><td>000</td><td>规则命中但隧道不通 → 查 VPN 登录、查代理服务缓存</td></tr><tr><td>000</td><td>200</td><td>Clash 侧解析或规则问题 → 查 hosts、fake-ip-filter、规则顺序</td></tr><tr><td>502/000</td><td>502/000</td><td>站点本身或隧道问题，与分流无关</td></tr></tbody></table></div>
+<p><strong>用 <code>--socks5-hostname</code>（让代理侧解析）而不是 <code>--socks5</code></strong>，两者结果不同正好能区分 &quot;本地解析错&quot;还是&quot;代理侧解析错&quot;。</p>
+<p><strong>验收要串行。</strong> 同时并发十几个请求会大面积超时，看起来像配置坏了， 实际是连接数/瞬时压力问题。低并发或逐个测才准。</p>
+<hr>
+<h2 id="7-日常运维">7. 日常运维</h2>
+<h3 id="在办公网-vs-在外部网络">在办公网 vs 在外部网络</h3>
+<p>准备两份脚本，切换即可：</p>
+<div class="table-wrap"><table><thead><tr><th>场景</th><th>脚本</th><th>说明</th></tr></thead><tbody><tr><td>外部网络</td><td>VPN 脚本</td><td>内网域名走容器 SOCKS5</td></tr><tr><td>办公网内</td><td>直连脚本</td><td>内网域名走本地网络与终端安全客户端</td></tr></tbody></table></div>
+<p><strong>切换点就是脚本，不是一个域名的开关。</strong> 精确规则排在最前面， 即使下面有泛域名直连规则，也不会自动退回去。</p>
+<h3 id="常见故障速查">常见故障速查</h3>
+<div class="table-wrap"><table><thead><tr><th>症状</th><th>处理</th></tr></thead><tbody><tr><td>内网突然全挂，外网正常</td><td>清代理服务缓存（第 5.2 节命令）</td></tr><tr><td>内网全挂，外网也挂</td><td>Clash 核心没起来：检查系统代理开关与监听端口，必要时重新&quot;连接&quot;</td></tr><tr><td>某个域名通了，另一个不通</td><td>该域名没进 hosts 映射 → 补一条</td></tr><tr><td>隧道进程在但路由只有几条</td><td>VPN 没真正登录 → 打开 noVNC 重新登录</td></tr><tr><td>办公网内一切正常，回家全挂</td><td>脚本没切回来</td></tr></tbody></table></div>
+<h3 id="客户端重启的坑">客户端重启的坑</h3>
+<p>用&quot;关闭窗口再启动&quot;的方式重启 Clash 客户端时，某些实现会<strong>顺手关掉系统代理</strong>， 重启后核心也不监听端口。表现为&quot;所有请求都超时，包括直连&quot;。 等十几秒稳定，或在界面里手动点一次连接。</p>
+<hr>
+<h2 id="8-安全边界">8. 安全边界</h2>
+<p>这几条是纯粹的技术事实，不是建议：</p>
+<ul>
+<li><strong>端口只绑 <code>127.0.0.1</code></strong>。SOCKS5 和 HTTP 代理这两个端口没有任何认证，</li>
+</ul>
+<p>  写成 <code>-p 1080:1080</code> 等于对局域网开放一个无需密码的内网入口。</p>
+<ul>
+<li><strong><code>/root</code> 卷里存着登录凭据。</strong> 该卷备份到共享盘、云盘，等价于把凭据一起传出去。</li>
+<li><strong>VNC 密码短、复用，等于没设。</strong> 8 位以内是协议限制，随机生成即可。</li>
+<li><strong>内网域名和 IP 属于资产信息。</strong> 本文所有 <code>&amp;lt;...&amp;gt;</code> 换成占位符就是这个原因。</li>
+</ul>
+<p>第三方组件与使用条款见 <a href="./NOTICE.md"><code>NOTICE.md</code></a>。</p>
+<hr>
+<h2 id="9-已知限制">9. 已知限制</h2>
+<ul>
+<li><strong>网关校验终端状态的环境不适用</strong>：容器里查不到杀软、补丁、磁盘加密状态。</li>
+<li><strong>要求宿主浏览器回调特定端口</strong>的登录流程（如厂商私有协议唤起）在容器形态下需要额外处理。</li>
+<li><strong>内网 IP 变动</strong>需要手动更新 hosts 映射。内网网关 IP 通常稳定，但非永久不变。</li>
+<li><strong>并发能力有限</strong>：单容器单代理，不适合高并发批量任务。</li>
+<li>镜像由社区维护，客户端版本随网关升级可能需要同步更新镜像。</li>
+</ul>
+<hr>
+<h2 id="10-主要组件">10. 主要组件</h2>
+<div class="table-wrap"><table><thead><tr><th>组件</th><th>作用</th></tr></thead><tbody><tr><td>Kiri</td><td>WSL2 上的轻量容器运行时，提供 Docker API</td></tr><tr><td>VPN 客户端镜像</td><td>内含 Linux 版客户端与 SOCKS5/HTTP 代理服务</td></tr><tr><td>Clash 客户端</td><td>按域名分流，把内网域名指向容器 SOCKS5</td></tr></tbody></table></div>
+<hr>
+<h2 id="11-移植这套思路能套到哪些组合">11. 移植：这套思路能套到哪些组合</h2>
+<p>本文的实现只是三件可替换零件拼起来的。任何一组满足条件的零件都能跑通。</p>
+<h3 id="111-判断标准先看这一条">11.1 判断标准（先看这一条）</h3>
+<p><strong>适用</strong>：客户端会在本机做下面两件事中的至少一件——</p>
+<ul>
+<li>建一块虚拟网卡（TUN / TAP / utun）</li>
+<li>修改路由表、或改写系统 DNS</li>
+</ul>
+<p>因为这两件事正是被上层分流工具接管、或者互相打架的根源。 把它们关进容器，冲突就消失了。</p>
+<p><strong>不适用</strong>：</p>
+<ul>
+<li>纯 Web 网关 / SSO 门户——没有本机进程，没有可容器化的对象。</li>
+<li>只能在浏览器里跑的应用发布——直接用浏览器隔离或容器化浏览器更简单。</li>
+<li>网关强制校验终端状态（杀软、补丁、磁盘加密）——容器里查不到，登录必被拒。</li>
+</ul>
+<h3 id="112-三层零件的替换关系">11.2 三层零件的替换关系</h3>
+<div class="table-wrap"><table><thead><tr><th>本文的零件</th><th>换成什么</th><th>注意</th></tr></thead><tbody><tr><td>企业 SSL VPN 客户端</td><td>WireGuard、OpenVPN、AnyConnect、Tailscale、ZeroTier、各类 SSL VPN</td><td>需要容器内能拿到 <code>/dev/net/tun</code> 与 <code>NET_ADMIN</code>；有官方 Linux 版最好</td></tr><tr><td>Kiri</td><td>Docker Desktop、Podman、原生 Docker、WSL 内的 dockerd</td><td>只要是能跑 Linux 容器、支持 <code>--device</code> 与 <code>--cap-add</code> 的运行时</td></tr><tr><td>Clash 客户端</td><td>任意 mihomo 内核的 GUI</td><td>必须支持 <code>hosts</code>、<code>fake-ip-filter</code>、规则覆写</td></tr><tr><td>容器内 SOCKS5</td><td>镜像自带的 danted / 自建 gost / sing-box 的 socks inbound</td><td>只需能把&quot;经隧道出去的流量&quot;从本机端口吐出来</td></tr></tbody></table></div>
+<h3 id="113-三层配置里哪层是通用的">11.3 三层配置里哪层是通用的</h3>
+<div class="table-wrap"><table><thead><tr><th>层</th><th>是否通用</th><th>说明</th></tr></thead><tbody><tr><td>规则分流</td><td>通用</td><td>换成你的内网域名即可</td></tr><tr><td>DNS 兜底（<code>fake-ip-filter</code> + <code>nameserver-policy</code>）</td><td>通用</td><td>任何&quot;内网域名被塞进假地址池&quot;的场景都适用</td></tr><tr><td><strong>hosts 写死地址</strong></td><td><strong>最通用</strong></td><td>只要目标地址稳定，这一层能绕开整条 DNS 链路。<strong>凡是 DNS 走不通但地址能通的场景，都该先想这一招</strong></td></tr></tbody></table></div>
+<h3 id="114-唯一不变的三件事">11.4 唯一不变的三件事</h3>
+<p>不管换成哪套零件，这三步不能省：</p>
+<ol>
+<li><strong>隔离</strong>：让会改路由/建网卡的客户端只活在自己的网络命名空间里。</li>
+<li><strong>出口</strong>：在容器边界开一个本机代理端口，把隧道能力变成&quot;可被上层调用的节点&quot;。</li>
+<li><strong>选路</strong>：上层按目标区分——内网交给容器，其余交给原有机场。</li>
+</ol>
+<p>想清楚了这三步，剩下的都是具体环境的调试问题。</p>
+<hr>
+<h2 id="12-配套文档">12. 配套文档</h2>
+<ul>
+<li><a href="./docs/METHOD.md"><code>docs/METHOD.md</code></a> —— <strong>方法总结</strong>：照着清单走一遍就能落地</li>
+</ul>
+<p>  （架构、端口契约、三层配置、验收判定表、排障速查、部署检查表）。</p>
+<ul>
+<li><a href="./docs/ATRUST-DEPLOY.md"><code>docs/ATRUST-DEPLOY.md</code></a> —— aTrust 客户端容器化的完整落地方案：</li>
+</ul>
+<p>  镜像与容器参数、客户端登录步骤、与 ttcloud 脚本的对接、验收与回滚。</p>
+<ul>
+<li><a href="./docs/PITFALLS.md"><code>docs/PITFALLS.md</code></a> —— 实战故障排查（DNS 假地址、代理缓存、规则顺序、隧道假活）。</li>
+</ul>
+<p>配套脚本：</p>
+<div class="table-wrap"><table><thead><tr><th>脚本</th><th>作用</th></tr></thead><tbody><tr><td><code>scripts/run-atrust-container.sh</code></td><td>启动/重建 aTrust 容器（端口契约集中在这里）</td></tr><tr><td><code>scripts/start-atrust-client.sh</code></td><td>在容器里拉起 aTrust 图形客户端</td></tr><tr><td><code>scripts/check-atrust-tunnel.sh</code></td><td>验证隧道是否真的建立（看路由条数，不看进程）</td></tr><tr><td><code>scripts/check-both-paths.sh</code></td><td>双线路对照验收</td></tr><tr><td><code>examples/ttcloud-atrust-override.example.js</code></td><td>分流客户端覆写脚本：外部网络版（走容器）</td></tr><tr><td><code>examples/ttcloud-direct-override.example.js</code></td><td>分流客户端覆写脚本：办公网版（直连）</td></tr></tbody></table></div>
+<h3 id="文档站点">文档站点</h3>
+<p>本仓库的 Markdown 会生成一个零依赖的静态站点（根目录 <code>index.html</code>）：</p>
+<pre><code class="lang-bash">npm run build     # 重新生成 index.html
+npm run dev       # 本地预览 http://127.0.0.1:4173/</code></pre>
+<p>生成器在 <code>scripts/build-site.mjs</code>（不装任何依赖，<code>node</code> 直接跑）， 静态服务器在 <code>scripts/serve-site.mjs</code>。</p>
+<p><a href="https://alma.now" target="_blank" rel="noreferrer noopener"><img src="https://alma.now/badge.svg" alt="Powered by Alma"></a></p></section>
+<section class="doc" id="undefined"><div class="doc-title">docs/ATRUST-DEPLOY.md</div><h1 id="atrust-容器化部署-ttcloud-对接方案">aTrust 容器化部署 · ttcloud 对接方案</h1>
+<blockquote>[object Object]</blockquote>
+<p>本文所有结论都是<strong>本机实测</strong>得到的，不是设想。</p>
+<hr>
+<h2 id="0-现状实测">0. 现状（实测）</h2>
+<div class="table-wrap"><table><thead><tr><th>环节</th><th>状态</th><th>实测证据</th></tr></thead><tbody><tr><td>容器运行时</td><td>✅ 就绪</td><td>WSL 发行版 <code>kiri</code> 在跑，<code>kiri daemon</code> + <code>kiri bridge</code> 正常，<code>/dev/net/tun</code> 存在</td></tr><tr><td>docker CLI</td><td>✅ 已补上</td><td>静态版 docker 27.3.1 装在 <code>/usr/local/bin/docker</code>，能连 <code>/run/kiri/docker.sock</code></td></tr><tr><td>aTrust 镜像</td><td>✅ 已构建</td><td><code>atrust-ubuntu:chromium</code>（732MB），内含 aTrust 客户端 + dante + tinyproxy + tigervnc + chromium</td></tr><tr><td>容器</td><td>✅ 在跑</td><td>容器名 <code>atrust</code>，<code>Up</code>，端口 1080/8888/5901/54631 全部只绑 <code>127.0.0.1</code></td></tr><tr><td>aTrust 客户端</td><td>✅ 已登录</td><td>镜像<strong>没有</strong>做自启动；用 <code>scripts/start-atrust-client.sh</code> 拉起后，<code>aTrustTray</code> / <code>aTrustAgent</code> / <code>aTrustXtunnel-64</code> 都在跑</td></tr><tr><td>隧道</td><td>✅ 已建立</td><td><code>utun7</code> UP，<strong>504 条</strong>隧道路由，网关 <code>&amp;lt;vpn_gateway_ip&amp;gt;:441</code> 连接 ESTAB</td></tr><tr><td>容器内 DNS</td><td>✅ 已修</td><td>原本用宿主 DNS（172.17.0.1）被宿主 fake-ip 污染，已改为 <code>&amp;lt;internal_dns&amp;gt;</code>（见 3.4）</td></tr><tr><td>ttcloud 脚本</td><td>✅ 已生效</td><td>客户端重启后配置重新生成，<code>aTrust-Proxy</code> 节点、hosts、<code>sit.&amp;lt;test_root_domain&amp;gt;</code> 规则全部就位</td></tr><tr><td>内网可达性</td><td>❌</td><td>经容器 SOCKS5 访问内网 → <code>curl (97) ... (4) host unreachable</code>；外网 → <code>200</code></td></tr><tr><td>ttcloud 脚本</td><td>⚠️ 只有直连版</td><td>现有覆写脚本是&quot;办公网直连&quot;版，<strong>没有指向容器的 CorpVPN 节点</strong></td></tr><tr><td>ttcloud 运行模式</td><td>❗ 隐患</td><td><code>mode: global</code> + TUN 关 + 系统代理关 → <strong>rules 一条都不生效</strong></td></tr></tbody></table></div>
+<h3 id="已有的运行参数复现用">已有的运行参数（复现用）</h3>
+<pre><code>image      atrust-ubuntu:chromium     cmd: start.sh
+device     /dev/net/tun (rwm)          cap: CAP_NET_ADMIN
+sysctl     net.ipv4.conf.default.route_localnet=1
+mount      atrust-data:/root           restart: unless-stopped
+env        PASSWORD=&lt;vnc密码&gt;  PING_INTERVAL=1800  CHROMIUM=1  URLWIN=1
+ports      127.0.0.1:1080→1080   127.0.0.1:8888→8888
+           127.0.0.1:5901→5901   127.0.0.1:54631→54631
+network    bridge</code></pre>
+<p>容器内组件与职责：</p>
+<div class="table-wrap"><table><thead><tr><th>组件</th><th>位置</th><th>作用</th></tr></thead><tbody><tr><td><code>danted</code></td><td><code>/run/danted.conf</code>（由 <code>/etc/danted.conf.sample</code> 生成）</td><td>SOCKS5 出口 1080。配置里已经写了 <code>external: utun7</code> + <code>external.rotation: route</code> —— <strong>它本来就是为了配合 aTrust 隧道写的</strong></td></tr><tr><td><code>tinyproxy</code></td><td><code>/etc/tinyproxy.conf</code></td><td>HTTP 出口 8888</td></tr><tr><td><code>tigervnc</code></td><td><code>:1</code>，1112x620</td><td>远程桌面 5901</td></tr><tr><td><code>chromium</code></td><td>—</td><td>浏览器（<code>CHROMIUM=1</code>），用于打开需要浏览器回调的登录流程</td></tr><tr><td>aTrust</td><td><code>/usr/share/sangfor/aTrust</code>，启动器 <code>/usr/local/bin/atrust-launcher</code></td><td>真正的 VPN 客户端</td></tr><tr><td>aTrust 状态</td><td><code>/usr/share/sangfor/.aTrust</code>、<code>/root/.aTrust</code></td><td>登录态、网关配置、私有 DNS</td></tr></tbody></table></div>
+<hr>
+<h2 id="1-目标架构">1. 目标架构</h2>
+<pre class="mermaid" class="lang-mermaid">flowchart LR
+    app[&quot;浏览器 / 终端 / IDE&quot;]
+
+    subgraph host[&quot;Windows 宿主&quot;]
+        direction TB
+        ttcloud[&quot;ttcloud (mihomo)&lt;br/&gt;mode: rule&quot;]
+        socks[[&quot;127.0.0.1:1080&lt;br/&gt;SOCKS5（端口契约）&quot;]]
+        novnc[[&quot;127.0.0.1:18080&lt;br/&gt;easy-novnc&quot;]]
+    end
+
+    subgraph box[&quot;容器 atrust&quot;]
+        direction TB
+        dante[&quot;dante&lt;br/&gt;SOCKS5 inbound&quot;]
+        tray[&quot;aTrustTray + aTrustAgent&lt;br/&gt;（noVNC 里登录）&quot;]
+        tun[&quot;utun 隧道 + 内网路由&quot;]
+    end
+
+    intranet[&quot;公司内网&quot;]
+
+    app --&gt; ttcloud
+    ttcloud --&gt;|&quot;内网域名 → CorpVPN 节点&quot;| socks
+    socks --&gt;|&quot;端口映射&quot;| dante
+    dante --&gt; tun
+    tray --&gt; tun
+    tun --&gt;|&quot;加密隧道&quot;| intranet
+    novnc --&gt;|&quot;VNC 5901&quot;| tray</pre>
+<p><strong>职责划分一句话</strong>：</p>
+<ul>
+<li>容器负责<strong>把隧道能力变成一个端口</strong>（aTrust 是 GUI 程序，不能被上层直接调用）。</li>
+<li>ttcloud 负责<strong>决定谁走这个端口</strong>（域名规则）。</li>
+<li>两者之间只有一条契约：<code>127.0.0.1:1080</code>。</li>
+</ul>
+<hr>
+<h2 id="2-镜像与容器参数">2. 镜像与容器参数</h2>
+<h3 id="21-镜像">2.1 镜像</h3>
+<p>镜像 <code>atrust-ubuntu:chromium</code> 已经构建好，<strong>不需要重建</strong>。它以 <code>start.sh</code> 为入口， 自带 dante / tinyproxy / tigervnc / chromium / aTrust。</p>
+<p>如果将来需要重建，镜像的运行契约就是上面那张参数表 —— 只要保证：</p>
+<ol>
+<li><code>start.sh</code> 起来后 1080 / 8888 / 5901 都在监听；</li>
+<li><code>danted</code> 的 external 里带 <code>utun*</code> 且 <code>external.rotation: route</code></li>
+</ol>
+<p>   （否则隧道建好后 dante 不会跟着切出口）；</p>
+<ol>
+<li>aTrust 客户端装在 <code>/usr/share/sangfor/aTrust</code>，并有 <code>/usr/local/bin/atrust-launcher</code>；</li>
+<li><code>/dev/net/tun</code> + <code>CAP_NET_ADMIN</code> 可用。</li>
+</ol>
+<h3 id="22-启动-重建">2.2 启动 / 重建</h3>
+<pre><code class="lang-bash">./scripts/run-atrust-container.sh          # 按上面的参数复现</code></pre>
+<blockquote>[object Object]</blockquote>
+<p>关键参数为什么必须有：</p>
+<div class="table-wrap"><table><thead><tr><th>参数</th><th>原因</th></tr></thead><tbody><tr><td><code>--device /dev/net/tun</code></td><td>aTrust 要建虚拟网卡。没有它只能退化到 TCP 隧道模式（慢，部分网关不支持）</td></tr><tr><td><code>--cap-add NET_ADMIN</code></td><td>建路由表、改接口配置都要它。少了客户端直接报错退出</td></tr><tr><td><code>--sysctl net.ipv4.conf.default.route_localnet=1</code></td><td>部分网关会下发含 <code>127.0.0.0/8</code> 的路由，没有它容器会丢包</td></tr><tr><td><code>--mount atrust-data:/root</code></td><td>持久化登录态，避免每次重建都重新登录（还要再过一次短信/动态口令）</td></tr><tr><td><code>--publish 127.0.0.1:1080:1080</code></td><td>上层分流客户端的 SOCKS5 出口 —— <strong>端口契约</strong></td></tr><tr><td><code>--publish 127.0.0.1:5901:5901</code></td><td>远程桌面。Windows 端 <code>easy-novnc.exe -a 127.0.0.1:18080 -h 127.0.0.1 -p 5901</code> 转发到它</td></tr><tr><td><code>--dns &amp;lt;internal_dns&amp;gt; --dns 223.5.5.5</code></td><td><strong>让容器自己解析内网域名</strong>。默认用宿主 DNS（172.17.0.1），而宿主 DNS 会被 ttcloud 的 fake-ip 污染 —— 容器拿到 <code>198.18.x.x</code> 的假地址，容器里又没有到那个段的路由，于是连不上（详见 3.4）</td></tr></tbody></table></div>
+<blockquote>[object Object]</blockquote>
+<h3 id="23-登录态持久化的坑">2.3 登录态持久化的坑</h3>
+<p>卷只挂了 <code>/root</code>，但 aTrust 的<strong>主状态在 <code>/usr/share/sangfor/.aTrust</code></strong> （<code>Globalatrustdb</code>、<code>database/atrust.spaV2.sqlite3</code>、<code>private.dns</code> 等）。 也就是说：</p>
+<ul>
+<li><strong>容器重启</strong>（不删）→ 状态还在，登录态可能仍在；</li>
+<li><strong>容器重建</strong>（删了再起）→ <code>/usr/share/sangfor/.aTrust</code> 回到镜像里的初始状态，</li>
+</ul>
+<p>  网关地址、登录态都没了，要重新输公司域名登录。</p>
+<p>想让登录态彻底持久化，把状态目录也挂出来：</p>
+<pre><code class="lang-bash">--mount type=volume,source=atrust-state,target=/usr/share/sangfor/.aTrust</code></pre>
+<p>（代价是这个卷里存着凭据，备份等同于泄露凭据。）</p>
+<hr>
+<h2 id="3-与-ttcloud-已有脚本的对接">3. 与 ttcloud 已有脚本的对接</h2>
+<h3 id="31-接口只有一个socks5-节点">3.1 接口只有一个：SOCKS5 节点</h3>
+<p>ttcloud（mihomo 内核）里，aTrust 容器就是一个普通的 <strong>socks5 出站节点</strong>：</p>
+<pre><code class="lang-js">{ name: &quot;CorpVPN&quot;, type: &quot;socks5&quot;, server: &quot;127.0.0.1&quot;, port: 1080 }</code></pre>
+<p><code>server</code> 写 <code>127.0.0.1</code> 而不是容器 IP：</p>
+<ul>
+<li><code>-p</code> 映射把端口发布到了<strong>宿主的回环地址</strong>，ttcloud 正跑在宿主里；</li>
+<li>容器 IP 在宿主上不一定可达（WSL2 虚拟网卡 + 路由策略）；</li>
+<li>容器重建后 IP 会变；</li>
+<li>走回环不受宿主 TUN 的路由劫持影响，最稳。</li>
+</ul>
+<h3 id="32-两份脚本一键切换">3.2 两份脚本，一键切换</h3>
+<p>ttcloud 侧建议维护<strong>两份</strong>覆写脚本，切换场景靠换脚本，不靠开关：</p>
+<div class="table-wrap"><table><thead><tr><th>场景</th><th>脚本</th><th>内网域名走向</th></tr></thead><tbody><tr><td>外部网络（回家/出差）</td><td><code>examples/ttcloud-atrust-override.example.js</code></td><td>→ <code>CorpVPN</code> → 容器 SOCKS5 → 隧道</td></tr><tr><td>办公网内</td><td><code>examples/ttcloud-direct-override.example.js</code></td><td>→ <code>DIRECT</code> → 本地网络</td></tr></tbody></table></div>
+<p>两份脚本都做同样三件事，且<strong>顺序不能乱</strong>：</p>
+<ol>
+<li><strong>DNS 兜底</strong>：<code>fake-ip-filter</code> 加内网域名（否则拿到 <code>198.18.x.x</code> 假地址），</li>
+</ol>
+<p>   <code>nameserver-policy</code> 指到公司内网 DNS。</p>
+<ol>
+<li><strong>hosts 写死</strong>：常用内网域名直接映射 IP，绕开整条 DNS 链路。<strong>这是最稳的一层。</strong></li>
+<li><strong>规则置顶</strong>：内网规则必须排在泛域名直连规则<strong>之前</strong>，否则父子域名关系会让泛规则把内网域名吃掉。</li>
+</ol>
+<p>仓库里的示例用占位符。填成你环境里的真实值之后，<strong>别放进仓库</strong>（内网域名/IP 是资产信息）， 建议单独放一份在本地，例如 <code>%LOCALAPPDATA%\atrust\ttcloud-atrust-override.js</code>， 再贴进 ttcloud 的「覆写脚本」。</p>
+<h3 id="33-容器-宿主网络怎么互通">3.3 容器 ↔ 宿主网络怎么互通</h3>
+<pre><code>应用 → ttcloud(:7890) → 规则命中 CorpVPN → 127.0.0.1:1080
+     → [kiri/docker 端口映射] → 容器内 dante:1080
+     → dante 按容器路由表连出去 → utun 隧道 → 公司内网</code></pre>
+<p>要点：</p>
+<ul>
+<li>流量<strong>只经过回环 + 端口映射</strong>，不进宿主网卡，宿主路由表不受影响。</li>
+<li>容器有独立网络命名空间：aTrust 改路由、改 DNS 全关在里面。</li>
+<li><strong>DNS 是唯一会绕出去的地方</strong>：容器 DNS 走 <code>172.17.0.1</code>（Docker 内嵌 DNS）→ 宿主</li>
+</ul>
+<p>  → 宿主 TUN → 被 ttcloud 劫持 → 可能成环（README 5.3）。   解法就是那层 hosts 写死 + 容器内 <code>/etc/resolv.conf</code> 指向公司内网 DNS。</p>
+<ul>
+<li>容器里写 <code>/etc/hosts</code> <strong>没用</strong>：dante 链接的是 <code>libresolv</code>，只读 <code>resolv.conf</code>。</li>
+</ul>
+<p>  hosts 要写在 <strong>ttcloud 侧</strong>。</p>
+<h3 id="34-容器内的-dns-会被宿主的-fake-ip-污染真实踩过的坑">3.4 容器内的 DNS 会被宿主的 fake-ip 污染（真实踩过的坑）</h3>
+<p>容器默认的 <code>/etc/resolv.conf</code> 是 <code>nameserver 172.17.0.1</code>（Docker 内嵌 DNS）， 它把查询转给宿主。而宿主开着 ttcloud 的 TUN + <code>dns-hijack: any:53</code>， 于是<strong>容器里的 DNS 查询也被 ttcloud 的 fake-ip 处理</strong>：</p>
+<pre><code>容器 dante 要解析 boss-manage-pc.boss-test.sit.&lt;test_root_domain&gt;
+  → 172.17.0.1 → 宿主 → ttcloud DNS → 198.18.x.x（假地址）
+  → 容器连 198.18.x.x → 容器里没有这个段的路由 → 握手失败</code></pre>
+<p>在 aTrust 客户端自己的 DNS 日志里能直接看到这一条：</p>
+<pre><code class="lang-json">{&quot;type&quot;:&quot;dns response&quot;,&quot;domain&quot;:&quot;&lt;vpn_portal_domain&gt;&quot;,&quot;answers&quot;:[&quot;&lt;vpn_portal_domain&gt;. 1 IN A 198.18.0.4&quot;],
+ &quot;ds&quot;:{&quot;type&quot;:&quot;outer@172.17.0.1:53&quot;}}</code></pre>
+<p><strong>症状</strong>：同一个地址，用 IP + Host 头能通，用域名就握手失败；或者一会儿通一会儿不通。</p>
+<p><strong>处理（两选一，通常两个一起做）</strong></p>
+<ol>
+<li><strong>让容器用自己的 DNS</strong>（推荐，最稳）：</li>
+</ol>
+<p>   ``<code>bash    docker exec -u root atrust sh -c \      &amp;quot;printf 'nameserver &amp;lt;internal_dns&amp;gt;\nnameserver 223.5.5.5\n' &amp;gt; /etc/resolv.conf&amp;quot;    </code>``</p>
+<p>   <code>&amp;lt;internal_dns&amp;gt;</code> 是内网 DNS，经隧道可达（aTrust 的 DNS 代理就是往它转发的）。    想让重建容器后依然生效，就给 <code>docker run</code> 加 <code>--dns &amp;lt;internal_dns&amp;gt; --dns 223.5.5.5</code>。</p>
+<ol>
+<li><strong>让 ttcloud 把域名写死成 IP</strong>：ttcloud 侧 hosts 命中后，</li>
+</ol>
+<p>   mihomo 自己解析出 IP 再交给 SOCKS5，容器<strong>根本不需要解析域名</strong>，    假地址污染就绕过去了。这正是 hosts 那层存在的意义。</p>
+<p>改完 DNS 记得清代理服务的缓存，否则它还拿着旧的假地址：</p>
+<pre><code class="lang-bash">docker exec atrust sh -c 'kill -HUP $(pgrep -x danted | head -1)'</code></pre>
+<h3 id="35-ttcloud-侧必须先检查的三件事">3.5 ttcloud 侧必须先检查的三件事</h3>
+<ol>
+<li><strong>模式是 rule 不是 global</strong>。现在是 <code>mode: global</code> —— global 模式下 <code>rules</code> 一条都不生效，</li>
+</ol>
+<p>   内网域名会跟着机场节点走外网，必挂。    需要在客户端里切到 <strong>规则（Rule）</strong> 模式。</p>
+<ol>
+<li><strong>是否开 TUN / 系统代理</strong>。要让所有应用都走分流，至少开一个：</li>
+</ol>
+<ul>
+<li>只让浏览器和显式指定代理的应用走 → 开系统代理；</li>
+<li>想让整机都走（含容器发出的 DNS）→ 开 TUN。</li>
+</ul>
+<p>   开了 TUN 才会触发 DNS 成环链路，也才真正需要 hosts 写死那层。</p>
+<ol>
+<li><strong>订阅更新会覆盖覆写</strong>。Verge 更新订阅会重新生成运行时配置，更新完必须确认最终生效配置：</li>
+</ol>
+<p>   ``<code>powershell    rg -A5 'hosts:' &amp;quot;$env:APPDATA\io.github.clash-verge-rev.clash-verge-rev\config.yaml&amp;quot;    rg 'CorpVPN' &amp;quot;$env:APPDATA\io.github.clash-verge-rev.clash-verge-rev\config.yaml&amp;quot;    </code>``</p>
+<p>   只看&quot;脚本保存成功&quot;是不够的。</p>
+<hr>
+<h2 id="4-部署后进容器-用公司域名登录">4. 部署后：进容器 + 用公司域名登录</h2>
+<h3 id="41-进容器">4.1 进容器</h3>
+<pre><code class="lang-bash"># 方式一：浏览器远程桌面（aTrust 是 GUI 客户端，这是唯一能完成登录的方式）
+#   打开 http://127.0.0.1:18080/  → 点 Connect → 输入 VNC 密码 → Enter
+#   （Windows 端 easy-novnc 转发到 127.0.0.1:5901）
+
+# 方式二：本地 VNC 客户端连 127.0.0.1:5901
+
+# 方式三：命令行进容器（只能做验证，登录还得靠 GUI）
+docker exec -it atrust bash</code></pre>
+<p>容器<strong>没有</strong>做 aTrust 自启动，所以第一次要手动拉起托盘（也可以在桌面双击 aTrust 图标）：</p>
+<pre><code class="lang-bash">./scripts/start-atrust-client.sh atrust</code></pre>
+<h3 id="42-用公司域名登录">4.2 用公司域名登录</h3>
+<ol>
+<li>在 noVNC 桌面里双击 <strong>aTrust</strong> 图标</li>
+</ol>
+<p>   （<code>/usr/share/applications/cn.com.sangfor.atrust.desktop</code> → <code>/usr/local/bin/atrust-launcher</code>）。    启动后会有 <code>aTrustTray</code> 托盘 + <code>aTrustAgent</code> + <code>aTrustXtunnel-64</code> 三个进程。</p>
+<ol>
+<li>登录框里填<strong>公司 VPN 域名</strong> —— 就是你平时在浏览器里访问的那个地址的主体部分，</li>
+</ol>
+<p>   例如浏览器里是 <code>https://vpn.&amp;lt;公司域名&amp;gt;/</code>，那这里就填 <code>vpn.&amp;lt;公司域名&amp;gt;</code>。</p>
+<ul>
+<li><strong>不要</strong>填完整的 <code>https://...</code> URL，<strong>不要</strong>带路径；</li>
+<li>客户端用这个域名解析网关，填错会直接报&quot;无法连接服务器&quot;。</li>
+</ul>
+<ol>
+<li>填账号密码登录。网关若开了双因素，会再弹短信/动态口令。</li>
+<li>登录成功后客户端显示&quot;已连接&quot;，并开始下发内网路由。</li>
+</ol>
+<h3 id="43-立刻验证别跳过">4.3 立刻验证（别跳过）</h3>
+<pre><code class="lang-bash">./scripts/check-atrust-tunnel.sh atrust &lt;内网网关或DNS的IP&gt;</code></pre>
+<p>手动版：</p>
+<pre><code class="lang-bash"># ① 隧道接口在不在
+docker exec atrust sh -c &quot;ip -o link show | grep -E 'utun|tun'&quot;
+#    注意：客户端一启动就会建出 utun7，接口存在 ≠ 隧道通了
+
+# ② 路由条数（真正的判据！个位数 = 没登录）
+docker exec atrust sh -c &quot;ip route show table all | grep -c 'dev utun'&quot;
+
+# ③ 容器内能不能 ping 通内网网关
+docker exec atrust sh -c &quot;ping -c 3 &lt;内网网关IP&gt;&quot;
+
+# ④ 从宿主经容器出口访问内网
+curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 https://&lt;内网站点&gt;/</code></pre>
+<p><strong>注意</strong>：aTrust 建立隧道后，dante 的出口需要跟着切到 <code>utun</code>。 镜像里的 danted 已经配了 <code>external: utun7</code> + <code>external.rotation: route</code>，一般会自动生效； 如果没有，先清一次 dante 的解析缓存：</p>
+<pre><code class="lang-bash">docker exec atrust sh -c 'kill -HUP $(pgrep -x danted | head -1)'</code></pre>
+<h3 id="44-登录常见问题">4.4 登录常见问题</h3>
+<div class="table-wrap"><table><thead><tr><th>现象</th><th>原因</th><th>处理</th></tr></thead><tbody><tr><td>桌面黑屏</td><td>X/VNC 没起来</td><td>看容器内 <code>/tmp/*.log</code>；确认 5901 在监听</td></tr><tr><td>报&quot;无法连接服务器&quot;</td><td>公司域名填错 / 宿主网络不通</td><td>只填域名主体；确认宿主浏览器能打开 <code>https://&amp;lt;公司域名&amp;gt;</code></td></tr><tr><td>托盘不出现</td><td>没拉起 / DISPLAY 不对</td><td><code>./scripts/start-atrust-client.sh atrust</code></td></tr><tr><td>登录框不弹</td><td>缺 dBus</td><td>看 <code>/tmp/atrust-launch.log</code>；容器内 <code>dbus-launch</code> 已在 entrypoint 里处理</td></tr><tr><td>登录成功但路由只有几条</td><td>隧道没建立（认证未完成/登录过期）</td><td>重新登录；看 aTrust 日志</td></tr><tr><td>内网突然全挂、外网正常</td><td>dante 缓存了旧解析结果</td><td><code>kill -HUP</code> 清缓存</td></tr><tr><td>登录被直接拒绝</td><td>网关校验终端状态（杀软/补丁/磁盘加密）</td><td><strong>容器形态不适用</strong>，见下</td></tr></tbody></table></div>
+<blockquote>[object Object]</blockquote>
+<hr>
+<h2 id="5-验收">5. 验收</h2>
+<pre><code class="lang-bash">./scripts/check-both-paths.sh https://&lt;内网站点1&gt;/ https://&lt;内网站点2&gt;/</code></pre>
+<div class="table-wrap"><table><thead><tr><th>ttcloud 侧</th><th>容器 SOCKS5 侧</th><th>结论</th></tr></thead><tbody><tr><td>200/302</td><td>200/302</td><td>正常</td></tr><tr><td>502</td><td>000</td><td>规则命中但隧道不通 → 查登录状态、清 dante 缓存</td></tr><tr><td>000</td><td>200</td><td>ttcloud 侧解析或规则问题 → 查 hosts、fake-ip-filter、规则顺序</td></tr><tr><td>502/000</td><td>502/000</td><td>站点或隧道本身，与分流无关</td></tr></tbody></table></div>
+<p><strong>验收必须串行</strong>。并发十几个请求会大面积超时，那是连接数限制，不是配置错误。</p>
+<p>另外：走 ttcloud 的那条线路用 <code>--proxy</code>（本机解析，命中 hosts）， 直连容器的线路用 <code>--socks5-hostname</code>（代理侧解析，不吃 hosts）—— 两者结果不同，正好能区分&quot;本地解析错&quot;还是&quot;容器侧解析错&quot;。</p>
+<hr>
+<h2 id="6-注意事项清单">6. 注意事项清单</h2>
+<ol>
+<li><strong>端口只绑 <code>127.0.0.1</code></strong>。1080/8888 没有认证，绑 <code>0.0.0.0</code> 等于把内网挂到公网。</li>
+<li><strong>VNC 密码 8 位以内</strong>（协议限制），随机生成，别复用。</li>
+<li><strong>卷里有登录凭据</strong>，备份到共享盘/云盘 = 凭据一起外流。</li>
+<li><strong>内网域名和 IP 是资产信息</strong>，写进覆写脚本后别截图分享，也别提交进仓库。</li>
+<li><strong>订阅更新会覆盖覆写</strong>，更新后重新检查最终生效配置。</li>
+<li><strong>ttcloud 重启的坑</strong>：某些实现&quot;关闭窗口再启动&quot;会顺手关掉系统代理，核心也不监听端口，</li>
+</ol>
+<p>   表现是所有请求超时（含直连）。等十几秒稳定或在界面里手动点一次&quot;连接&quot;。</p>
+<ol>
+<li><strong>aTrust 版本升级</strong>要同步更新镜像，客户端版本落后网关会登录失败。</li>
+<li><strong>别在容器里写 <code>/etc/hosts</code></strong>（dante 不读），要写就写 ttcloud 侧。</li>
+<li><strong>客户端没自启动</strong>：容器重建/重启后要手动拉起托盘。</li>
+</ol>
+<hr>
+<h2 id="7-回滚">7. 回滚</h2>
+<pre><code class="lang-bash"># 1. 容器侧：停掉并删掉容器（卷保留）
+docker rm -f atrust
+
+# 2. ttcloud 侧：把覆写脚本切回直连版
+#    examples/ttcloud-direct-override.example.js
+#    重载客户端，确认最终配置里没有 CorpVPN 节点</code></pre>
+<hr>
+<h2 id="8-现在还差什么">8. 现在还差什么</h2>
+<div class="table-wrap"><table><thead><tr><th>事项</th><th>状态</th><th>谁来做</th></tr></thead><tbody><tr><td>noVNC 里用公司域名登录 aTrust</td><td>❗ 待做</td><td>需要你的账号（可能有短信/动态口令）</td></tr><tr><td>确认 ttcloud 切到 rule 模式</td><td>❗ 待做</td><td>客户端里一键切</td></tr><tr><td>填好容器版覆写脚本（真实域名/IP）</td><td>❗ 待做</td><td>替换 <code>examples/ttcloud-atrust-override.example.js</code> 的占位符</td></tr><tr><td>开 TUN 或系统代理</td><td>⚠️ 按需</td><td>决定是否让整机走分流</td></tr><tr><td>双线路验收</td><td>待做</td><td>登录成功后跑 <code>check-both-paths.sh</code></td></tr></tbody></table></div>
+<p>顺序建议：<strong>先登录 aTrust → 确认容器内能通内网 → 再改 ttcloud 脚本 → 最后开 TUN/系统代理</strong>。 反过来的话，规则和 DNS 的问题会和隧道问题混在一起，很难定位。</p>
+<hr>
+<p>相关文档：<a href="../README.md">README</a>（原理与通用做法） · <a href="PITFALLS.md">docs/PITFALLS.md</a>（踩坑记录）</p>
+<p><a href="https://alma.now" target="_blank" rel="noreferrer noopener"><img src="https://alma.now/badge.svg" alt="Powered by Alma"></a></p></section>
+<section class="doc" id="undefined"><div class="doc-title">docs/METHOD.md</div><h1 id="方法总结容器化远程接入客户端-分流客户端共存">方法总结：容器化远程接入客户端 + 分流客户端共存</h1>
+<blockquote>[object Object]</blockquote>
+<hr>
+<h2 id="一句话结论">一句话结论</h2>
+<p>把会抢路由、改 DNS 的远程接入客户端（aTrust / EasyConnect / WireGuard / 各类 SSL VPN） <strong>关进容器</strong>，让它的影响范围从&quot;整台电脑&quot;缩成&quot;一个转发端口&quot;； 再让上层分流客户端（Clash / mihomo 系）<strong>按域名决定谁走这个端口</strong>。</p>
+<p>三件事不能省：<strong>隔离</strong>、<strong>出口</strong>、<strong>选路</strong>。</p>
+<hr>
+<h2 id="架构">架构</h2>
+<pre class="mermaid" class="lang-mermaid">flowchart LR
+    app[&quot;浏览器 / 终端 / IDE&quot;]
+
+    subgraph host[&quot;宿主机&quot;]
+        direction TB
+        split[&quot;分流客户端&lt;br/&gt;（mihomo / Clash 系）&quot;]
+        socks[[&quot;127.0.0.1:1080&lt;br/&gt;SOCKS5 端口契约&quot;]]
+    end
+
+    subgraph box[&quot;容器&quot;]
+        direction TB
+        proxy[&quot;SOCKS5 出口&lt;br/&gt;（dante / gost / sing-box）&quot;]
+        client[&quot;远程接入客户端&lt;br/&gt;（GUI，走 noVNC 登录）&quot;]
+        tun[&quot;虚拟网卡 + 内网路由&quot;]
+    end
+
+    intranet[&quot;内网服务&quot;]
+
+    app --&gt; split
+    split --&gt;|&quot;内网域名 → 自定义节点&quot;| socks
+    socks --&gt;|&quot;端口映射&quot;| proxy
+    proxy --&gt; tun
+    client --&gt; tun
+    tun --&gt;|&quot;加密隧道&quot;| intranet</pre>
+<p>三层各司其职，边界清晰：</p>
+<div class="table-wrap"><table><thead><tr><th>层</th><th>职责</th><th>关键点</th></tr></thead><tbody><tr><td>容器</td><td><strong>把隧道能力变成一个端口</strong></td><td>客户端是 GUI 程序，不能被上层直接调用，所以要收敛成代理端口</td></tr><tr><td>端口</td><td><strong>两者之间唯一的契约</strong></td><td><code>127.0.0.1:1080</code>。改端口 = 上下两端同时改</td></tr><tr><td>分流客户端</td><td><strong>决定谁走这个端口</strong></td><td>域名规则，顺序敏感</td></tr></tbody></table></div>
+<hr>
+<h2 id="落地清单">落地清单</h2>
+<h3 id="①-容器侧">① 容器侧</h3>
+<pre><code class="lang-bash">docker run -d \
+  --name vpn \
+  --restart unless-stopped \
+  --device /dev/net/tun \
+  --cap-add NET_ADMIN \
+  --sysctl net.ipv4.conf.default.route_localnet=1 \
+  --dns &lt;internal_dns&gt; \
+  --dns 223.5.5.5 \
+  --env PASSWORD=&quot;&lt;8位以内随机密码&gt;&quot; \
+  --mount type=volume,source=vpn-data,target=/root \
+  --publish 127.0.0.1:1080:1080 \
+  --publish 127.0.0.1:8888:8888 \
+  --publish 127.0.0.1:5901:5901 \
+  &lt;vpn_image&gt;</code></pre>
+<div class="table-wrap"><table><thead><tr><th>参数</th><th>为什么</th></tr></thead><tbody><tr><td><code>--device /dev/net/tun</code> + <code>--cap-add NET_ADMIN</code></td><td>客户端要建虚拟网卡、改路由表</td></tr><tr><td><code>--sysctl net.ipv4.conf.default.route_localnet=1</code></td><td>有些网关会下发含 <code>127.0.0.0/8</code> 的路由，没有它容器会丢包</td></tr><tr><td><code>--dns &amp;lt;internal_dns&amp;gt;</code></td><td><strong>关键</strong>。默认用宿主 DNS，会被宿主分流客户端的 fake-ip 污染（见坑 #3）</td></tr><tr><td><code>--mount volume:/root</code></td><td>持久化登录状态，避免每次重建都重新过双因素</td></tr><tr><td><code>--publish 127.0.0.1:...</code></td><td><strong>只能绑回环</strong>。这几个端口没有认证，对外开放等于把内网挂到公网</td></tr></tbody></table></div>
+<h3 id="②-客户端登录">② 客户端登录</h3>
+<p>GUI 类客户端（aTrust / EasyConnect）必须给一块&quot;屏幕&quot;：</p>
+<ul>
+<li>容器内跑 <code>Xvfb</code> + 轻量窗口管理器 + <code>x11vnc</code>；</li>
+<li>宿主机用 noVNC（浏览器）或本地 VNC 客户端连进去；</li>
+<li>登录框里填<strong>公司 VPN 域名</strong>（不是完整 URL，不带路径）；</li>
+<li>登录完先验证隧道，再动上层配置。</li>
+</ul>
+<p><strong>判据是路由条数，不是进程</strong>：</p>
+<pre><code class="lang-bash">docker exec vpn sh -c &quot;ip route show table all | grep -c 'dev utun'&quot;
+# 个位数 = 没连上；几百条 = 隧道通了</code></pre>
+<h3 id="③-分流客户端侧三个配置顺序不能乱">③ 分流客户端侧：三个配置，顺序不能乱</h3>
+<pre><code class="lang-js">function main(config) {
+  const NODE = &quot;CorpVPN&quot;;
+  const node = { name: NODE, type: &quot;socks5&quot;, server: &quot;127.0.0.1&quot;, port: 1080 };
+
+  // ① DNS 兜底：内网域名不进 fake-ip 池，并由内网 DNS 解析
+  config.dns[&quot;fake-ip-filter&quot;].push(&quot;+.&lt;internal_corp_domain&gt;&quot;);
+  config.dns[&quot;nameserver-policy&quot;][&quot;+.&lt;internal_corp_domain&gt;&quot;] = &quot;&lt;internal_dns&gt;&quot;;
+
+  // ② hosts 写死真实地址：绕开整条 DNS 链路（最稳的一层）
+  config.hosts = config.hosts || {};
+  Object.assign(config.hosts, {
+    &quot;+.&lt;internal_test_domain&gt;&quot;: &quot;&lt;internal_gateway_ip&gt;&quot;,
+  });
+
+  // ③ 规则置顶：内网规则必须在&quot;泛域名直连&quot;规则之前
+  const leadingRules = [
+    &quot;DOMAIN-SUFFIX,&lt;internal_corp_domain&gt;,&quot; + NODE,
+    &quot;DOMAIN-SUFFIX,&lt;internal_test_domain&gt;,&quot; + NODE,
+    &quot;IP-CIDR,&lt;internal_dns&gt;/32,&quot; + NODE,
+    &quot;DOMAIN-SUFFIX,&lt;public_site&gt;,DIRECT&quot;,
+  ];
+  const rules = config.rules || [];
+  config.rules = [...leadingRules, ...rules.filter(r =&gt; !leadingRules.includes(r))];
+
+  // 注册节点
+  const proxies = config.proxies || [];
+  if (!proxies.some(p =&gt; p.name === NODE)) config.proxies = [...proxies, node];
+  return config;
+}</code></pre>
+<blockquote>[object Object]</blockquote>
+<h3 id="④-验收两条线路对照">④ 验收：两条线路对照</h3>
+<pre><code class="lang-bash"># A：经分流客户端（真实用户路径）
+curl -q --noproxy '' --proxy http://127.0.0.1:7890 \
+     --connect-timeout 6 --max-time 15 -sS -k -o /dev/null -w '%{http_code}\n' 'https://&lt;internal_host&gt;/'
+
+# B：直连容器 SOCKS5（排除上层干扰）
+curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
+     --connect-timeout 6 --max-time 15 -sS -k -o /dev/null -w '%{http_code}\n' 'https://&lt;internal_host&gt;/'</code></pre>
+<div class="table-wrap"><table><thead><tr><th>A</th><th>B</th><th>结论</th></tr></thead><tbody><tr><td>200/302</td><td>200/302</td><td>正常</td></tr><tr><td>502</td><td>000</td><td>规则命中但隧道不通 → 查登录状态、清代理缓存</td></tr><tr><td>000</td><td>200</td><td>上层解析或规则问题 → 查 hosts、fake-ip-filter、规则顺序</td></tr><tr><td>502/000</td><td>502/000</td><td>站点或隧道本身，与分流无关</td></tr></tbody></table></div>
+<p><strong>必须串行验收。</strong> 并发十几个请求会大面积超时，那是连接数限制，不是配置错误。</p>
+<hr>
+<h2 id="排障速查">排障速查</h2>
+<div class="table-wrap"><table><thead><tr><th>症状</th><th>先查这个</th></tr></thead><tbody><tr><td>内网突然全挂，外网正常</td><td>代理服务的解析缓存：`kill -HUP $(pgrep -x danted \</td><td>head -1)`</td></tr><tr><td>内网全挂，外网也挂</td><td>分流客户端核心没起来：检查系统代理开关与监听端口，必要时手动&quot;连接&quot;</td></tr><tr><td>按域名不通，按 IP + Host 通</td><td>假地址污染（IPv6 优先 / fake-ip）→ 查 hosts 与 fake-ip-filter</td></tr><tr><td>某个域名通了，另一个不通</td><td>没进 hosts 映射 → 补一条</td></tr><tr><td>隧道进程在但路由只有几条</td><td>隧道没建立 → 重新登录，用<strong>路由条数</strong>判断</td></tr><tr><td>域名解析出 <code>198.18.x.x</code></td><td>fake-ip 污染 → 内网域名移出 fake-ip 池</td></tr><tr><td>同一域名时好时坏</td><td>DNS 查询链路成环 → 用 hosts 写死地址绕开</td></tr><tr><td>改完脚本配置没变化</td><td>配置没重新生成 → <strong>退出重开客户端</strong>，看最终配置而不是数据库</td></tr><tr><td>并发验收大面积失败</td><td>正常现象，串行重测</td></tr></tbody></table></div>
+<hr>
+<h2 id="五个最容易踩的坑">五个最容易踩的坑</h2>
+<ol>
+<li><strong>规则顺序</strong>：内网规则被&quot;泛域名直连&quot;规则吃掉（父子域名关系）。</li>
+<li><strong>fake-ip 污染</strong>：<code>fake-ip</code> 不区分内外网，内网域名也会拿到 <code>198.18.x.x</code>。</li>
+<li><strong>容器 DNS 被宿主污染</strong>：容器默认 <code>nameserver 172.17.0.1</code>，查询转给宿主，</li>
+</ol>
+<p>   于是被宿主的 fake-ip 处理 → 容器连假地址必然失败。    解法：容器 <code>--dns &amp;lt;内网DNS&amp;gt;</code>，或让上层 hosts 写死后由上层解析出 IP 再传给容器。</p>
+<ol>
+<li><strong>hosts 键的写法</strong>：<code>&amp;quot;+.域名&amp;quot;</code> 和完整主机名有效，<code>&amp;quot;*.域名&amp;quot;</code> <strong>无效</strong>。</li>
+<li><strong>&quot;选了脚本&quot;≠&quot;脚本生效&quot;</strong>：客户端只在特定时机才把「订阅 + 覆写」渲染成运行时配置。</li>
+</ol>
+<p>   <strong>只看最终生效的配置</strong>，别看数据库里的绑定。</p>
+<hr>
+<h2 id="两种工作模式">两种工作模式</h2>
+<p>维护<strong>两份</strong>覆写脚本，切换场景靠换脚本，不靠开关：</p>
+<div class="table-wrap"><table><thead><tr><th>场景</th><th>内网域名走向</th></tr></thead><tbody><tr><td>在办公网</td><td><code>DIRECT</code> → 本地网络</td></tr><tr><td>在外部网络</td><td>自定义节点 → 容器 SOCKS5 → 隧道</td></tr></tbody></table></div>
+<p>精确规则排在最前面，即使下面有泛域名直连规则，也不会自动退回去。</p>
+<hr>
+<h2 id="移植到其他组合">移植到其他组合</h2>
+<p>实现只是三块可替换零件：</p>
+<div class="table-wrap"><table><thead><tr><th>零件</th><th>可换成</th><th>注意</th></tr></thead><tbody><tr><td>企业 SSL VPN 客户端</td><td>WireGuard、OpenConnect、AnyConnect、Tailscale、ZeroTier、各类 SSL VPN</td><td>需要容器内能拿到 <code>/dev/net/tun</code> 与 <code>NET_ADMIN</code></td></tr><tr><td>容器运行时</td><td>Docker Desktop、Podman、原生 dockerd、WSL 内的 dockerd</td><td>只要支持 <code>--device</code> 与 <code>--cap-add</code></td></tr><tr><td>分流客户端</td><td>任意 mihomo 内核的 GUI</td><td>必须支持 <code>hosts</code>、<code>fake-ip-filter</code>、规则覆写</td></tr><tr><td>容器内 SOCKS5</td><td>danted / gost / sing-box 的 socks inbound</td><td>只需能把&quot;经隧道出去的流量&quot;从本机端口吐出来</td></tr></tbody></table></div>
+<p><strong>适用判据</strong>：客户端会在本机做下面两件事中的至少一件——建虚拟网卡，或修改路由表/系统 DNS。</p>
+<p><strong>不适用</strong>：纯 Web 网关（没有本机进程）、只能在浏览器里跑的应用、 以及<strong>强制校验终端状态</strong>的网关（杀软、补丁、磁盘加密——容器里查不到，登录必被拒）。</p>
+<hr>
+<h2 id="部署检查表">部署检查表</h2>
+<p><strong>部署前</strong></p>
+<ul>
+<li><input type="checkbox" disabled> 容器运行时可用，<code>/dev/net/tun</code> 存在</li>
+<li><input type="checkbox" disabled> 拿到客户端安装包 + 公司 VPN 域名 + 内网域名/网关 IP/内网 DNS</li>
+<li><input type="checkbox" disabled> 确认网关<strong>不</strong>强制校验终端状态</li>
+<li><input type="checkbox" disabled> 规划端口契约（默认 1080/8888/5901），确认宿主上没有冲突</li>
+</ul>
+<p><strong>部署后</strong></p>
+<ul>
+<li><input type="checkbox" disabled> 隧道建立（路由条数几百条，不是个位数）</li>
+<li><input type="checkbox" disabled> 容器内 DNS 指向内网 DNS，不是宿主 DNS</li>
+<li><input type="checkbox" disabled> 分流客户端最终配置里能看到自定义节点、hosts、规则</li>
+<li><input type="checkbox" disabled> 规则顺序正确（内网规则在最前）</li>
+<li><input type="checkbox" disabled> 双线路验收通过（串行）</li>
+<li><input type="checkbox" disabled> 端口只绑 <code>127.0.0.1</code></li>
+<li><input type="checkbox" disabled> 登录态卷有备份策略（<strong>注意：卷里存着凭据</strong>，别备份到共享盘）</li>
+</ul>
+<hr>
+<p>相关文档：<a href="../README.md">README</a>（原理） · <a href="ATRUST-DEPLOY.md">docs/ATRUST-DEPLOY.md</a>（aTrust 具体落地） · <a href="PITFALLS.md">docs/PITFALLS.md</a>（踩坑记录）</p></section>
+<section class="doc" id="undefined"><div class="doc-title">docs/PITFALLS.md</div><h1 id="踩坑记录">踩坑记录</h1>
+<p>这份文档记录的是实际部署时遇到过的故障，按「症状 → 容易误判成什么 → 真正的原因 → 怎么处理」排列。</p>
+<p>排查顺序建议从第 1 条看起：<strong>凡是&quot;时好时坏&quot;，先想到 DNS 和缓存。</strong></p>
+<hr>
+<h2 id="1-内网域名解析出-19818xx">1. 内网域名解析出 <code>198.18.x.x</code></h2>
+<p><strong>症状</strong></p>
+<p><code>nslookup</code> 内网域名，返回 <code>198.18.0.6</code> 之类的地址；用这个地址连接，直接失败。</p>
+<p><strong>容易误判成</strong>：内网 DNS 配错了，或者站点挂了。</p>
+<p><strong>真正原因</strong>：<code>fake-ip</code> 模式把内网域名也纳入了假地址池。</p>
+<p><code>fake-ip</code> 的设计是&quot;所有域名都给假地址，出站时再真解析&quot;。它没区分内外网。 容器里的 VPN 代理拿到假地址，当然连不上——它需要的是真实内网 IP。</p>
+<p><strong>处理</strong></p>
+<pre><code class="lang-js">config.dns[&quot;fake-ip-filter&quot;].push(&quot;+.&lt;internal_domain&gt;&quot;);
+config.dns[&quot;nameserver-policy&quot;][&quot;+.&lt;internal_domain&gt;&quot;] = &quot;&lt;internal_dns&gt;&quot;;</code></pre>
+<hr>
+<h2 id="2-按域名访问必挂按-ip-host-头却正常">2. 按域名访问必挂，按 IP + Host 头却正常</h2>
+<p><strong>症状</strong></p>
+<pre><code>curl http://host.internal/path          → 连接被重置
+curl http://10.x.x.x/path -H 'Host: host.internal'  → 200 OK</code></pre>
+<p><strong>容易误判成</strong>：服务端的虚拟主机配置有问题，或者站点只认某些来源。</p>
+<p><strong>真正原因</strong>：<code>getaddrinfo</code> 的 IPv6 优先。</p>
+<p>某些解析路径会把 IPv6 结果以 <strong>IPv4-mapped</strong> 形式返回（<code>::ffff:198.18.0.6</code>）。 <code>getaddrinfo</code> 默认 IPv6 优先，于是按域名访问时用的是那条假地址， 按 IP 访问则绕过了整个解析环节。</p>
+<p>这个不对称极容易让人误判成&quot;站点本身有问题&quot;，因为它看起来像服务端行为。</p>
+<p><strong>验证方法</strong></p>
+<pre><code class="lang-bash"># 同时看两条记录
+getent ahostsv4 &lt;host&gt;
+getent ahostsv6 &lt;host&gt;</code></pre>
+<p>如果 v4 是真实地址、v6 是 <code>::ffff:198.18.x.x</code>，就是这个问题。</p>
+<p><strong>处理</strong>：同第 1 条，把域名移出 fake-ip 池。</p>
+<hr>
+<h2 id="3-改了-dns-配置仍然不通">3. 改了 DNS 配置，仍然不通</h2>
+<p><strong>症状</strong></p>
+<p>已经把域名加进 <code>fake-ip-filter</code>，配置也确认加载了，但访问依然失败。</p>
+<p><strong>容易误判成</strong>：配置没生效、客户端有 bug。</p>
+<p><strong>真正原因</strong>：容器里的代理服务（本文镜像用 Dante）<strong>缓存了解析结果</strong>，仍用旧值。</p>
+<p>Dante 是长驻进程，命中缓存就不会再查。</p>
+<p><strong>处理</strong></p>
+<pre><code class="lang-bash">docker exec &lt;container&gt; sh -c 'kill -HUP $(pgrep -x danted | head -1)'</code></pre>
+<p><strong>这条是本文最值得记住的一条命令。</strong> 内网访问突然全挂、外网正常时，先跑它，再排查别的。</p>
+<hr>
+<h2 id="4-在容器里写-etchosts-没用">4. 在容器里写 <code>/etc/hosts</code> 没用</h2>
+<p><strong>症状</strong></p>
+<p>在容器内加了 hosts 条目，容器里 <code>wget</code> 能通，但经 SOCKS5 转发依然失败。</p>
+<p><strong>容易误判成</strong>：hosts 没写进去，或者权限问题。</p>
+<p><strong>真正原因</strong>：Dante 链接的是 <code>libresolv</code>，<strong>只读 <code>/etc/resolv.conf</code>，不读 <code>/etc/hosts</code></strong>。</p>
+<p>hosts 只能救&quot;容器内直接访问&quot;这一条路径，救不了&quot;经代理转发&quot;。</p>
+<p><strong>处理</strong></p>
+<p>不要指望容器内的 hosts。要么改 DNS（真正的解析器）， 要么在<strong>上层分流客户端</strong>里写 hosts——那才是真正生效的位置（见 README 第 4.2 节）。</p>
+<hr>
+<h2 id="5-解析时好时坏同一域名一会儿通一会儿不通">5. 解析时好时坏，同一域名一会儿通一会儿不通</h2>
+<p><strong>症状</strong></p>
+<p>同一个地址，连续请求几次，状态码在 200 和 502 之间跳。重启客户端后暂时好转。</p>
+<p><strong>容易误判成</strong>：网络不稳定、服务端限流。</p>
+<p><strong>真正原因</strong>：DNS 查询链路成环或抖动。</p>
+<p>容器发出的 DNS 查询经 Docker 网桥到宿主机，宿主机默认路由在 TUN 手里， 查询被分流客户端劫持；客户端再按 <code>nameserver-policy</code> 去查内网 DNS， 而那个查询同样要过 TUN。</p>
+<p>链路一旦不闭环，就表现为随机超时。</p>
+<p><strong>处理</strong></p>
+<p><strong>写死地址，绕开整条 DNS 链路</strong>：</p>
+<pre><code class="lang-js">config.hosts[&quot;+.&lt;internal_domain&gt;&quot;] = &quot;&lt;internal_gateway_ip&gt;&quot;;</code></pre>
+<p>这是整套方案里最稳的一层。DNS 走不通但地址能通的场景，都该先想这一招。</p>
+<hr>
+<h2 id="6-并发验收时大面积失败">6. 并发验收时大面积失败</h2>
+<p><strong>症状</strong></p>
+<p>同时发十几个请求，一半以上超时；逐个测却全部正常。</p>
+<p><strong>容易误判成</strong>：配置坏了、规则写错了。</p>
+<p><strong>真正原因</strong>：单容器单代理，连接数有限；刚重启时尤其明显。</p>
+<p><strong>处理</strong></p>
+<p><strong>验收一律串行或低并发。</strong> 并发测试的结果不能用来判断配置对错。</p>
+<hr>
+<h2 id="7-重启客户端后所有请求都超时包括直连">7. 重启客户端后，所有请求都超时（包括直连）</h2>
+<p><strong>症状</strong></p>
+<p>重启分流客户端后，连普通外网都打不开。系统代理按钮看着没开。</p>
+<p><strong>容易误判成</strong>：配置被改坏了。</p>
+<p><strong>真正原因</strong>：某些客户端用&quot;关闭窗口再启动&quot;的方式重启时，会<strong>顺手关掉系统代理</strong>， 并且重启后核心不监听端口。</p>
+<p><strong>处理</strong></p>
+<p>等十几秒让它稳定，然后在界面里手动点一次&quot;连接&quot;。 确认两点：系统代理开关是开的、代理端口在监听。</p>
+<pre><code class="lang-bash">curl --noproxy '*' -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:&lt;port&gt;/ping</code></pre>
+<hr>
+<h2 id="8-内网规则配了但流量被泛域名直连规则吃掉">8. 内网规则配了，但流量被泛域名直连规则吃掉</h2>
+<p><strong>症状</strong></p>
+<p>内网域名明明加了 <code>CorpVPN</code> 规则，实际却走了直连，访问失败。</p>
+<p><strong>容易误判成</strong>：规则没生效。</p>
+<p><strong>真正原因</strong>：<strong>规则顺序</strong>。</p>
+<p>分流客户端从上往下匹配。如果存在父子域名关系 （例如 <code>a.corp.internal</code> 与 <code>internal</code>）， 把泛域名直连规则放在前面，它会把内网域名先吃掉。</p>
+<p><strong>处理</strong></p>
+<p>内网规则必须排在泛域名直连规则之前。改完检查<strong>最终生效</strong>的配置，不是只看脚本保存成功。</p>
+<hr>
+<h2 id="9-容器重建后要重新登录">9. 容器重建后要重新登录</h2>
+<p><strong>症状</strong></p>
+<p>重建容器后，VPN 客户端进程起来了，但路由表只有几条，隧道没建。</p>
+<p><strong>容易误判成</strong>：客户端坏了。</p>
+<p><strong>真正原因</strong>：登录状态没持久化，或者持久化卷没挂上。</p>
+<p><strong>处理</strong></p>
+<ul>
+<li>挂载卷保存状态：<code>--mount type=volume,source=&amp;lt;vol&amp;gt;,target=/root</code></li>
+<li>重建后打开 noVNC 重新登录一次</li>
+<li>用路由条数验证隧道是否真的建立（几百条才算建立，个位数说明没连上）</li>
+</ul>
+<pre><code class="lang-bash">docker exec &lt;container&gt; sh -c 'ip route show table all | grep -c &quot;dev utun0&quot;'</code></pre>
+<hr>
+<h2 id="10-隧道进程在但路由只有个位数">10. 隧道进程在，但路由只有个位数</h2>
+<p><strong>症状</strong></p>
+<p><code>ps</code> 能看到客户端进程，但内网访问全失败。</p>
+<p><strong>容易误判成</strong>：进程在就是连上了。</p>
+<p><strong>真正原因</strong>：进程活着 ≠ 隧道建立。登录过期、认证未完成时， 进程照样在跑，但拿不到路由。</p>
+<p><strong>处理</strong>：以<strong>路由表条数</strong>为准，不以进程为准。</p>
+<hr>
+<h2 id="11-hosts-写死了域名还是走了假地址">11. hosts 写死了，域名还是走了假地址</h2>
+<p><strong>症状</strong></p>
+<p><code>hosts</code> 里明明写好了内网地址，浏览器访问还是拿不到那个 IP。</p>
+<p><strong>容易误判成</strong>：hosts 语法写错了，或者 <code>use-hosts</code> 没开。</p>
+<p><strong>真正原因</strong>：<strong>键的写法</strong>。mihomo 内核的 <code>hosts</code> 支持</p>
+<ul>
+<li>完整主机名：<code>&amp;quot;oa.corp.internal&amp;quot;: &amp;quot;10.0.0.1&amp;quot;</code></li>
+<li>域名及其所有子域：<code>&amp;quot;+.corp.internal&amp;quot;: &amp;quot;10.0.0.1&amp;quot;</code></li>
+</ul>
+<p>但<strong>不支持</strong> <code>&amp;quot;*.corp.internal&amp;quot;</code> 这种星号写法 —— 它会被当成一个字面域名，永远匹配不上。 而 <code>&amp;quot;+.corp.internal&amp;quot;</code> 在 <code>fake-ip-filter</code> / <code>nameserver-policy</code> 里又是合法的， 所以很容易把两处的写法混用。</p>
+<p><strong>实测对照</strong>（同一份配置，只改 hosts 的键）：</p>
+<div class="table-wrap"><table><thead><tr><th>键</th><th>结果</th></tr></thead><tbody><tr><td>无 hosts</td><td>拿到 fake-ip <code>198.18.x.x</code></td></tr><tr><td><code>&amp;quot;&amp;lt;host&amp;gt;.&amp;lt;internal_test_domain&amp;gt;&amp;quot;</code></td><td>命中 → 真实 IP</td></tr><tr><td><code>&amp;quot;+.sit.&amp;lt;internal_test_domain&amp;gt;&amp;quot;</code></td><td>命中 → 真实 IP</td></tr><tr><td><code>&amp;quot;*.sit.&amp;lt;internal_test_domain&amp;gt;&amp;quot;</code></td><td><strong>不命中</strong> → fake-ip</td></tr></tbody></table></div>
+<p><strong>处理</strong>：<code>hosts</code> 一律写 <code>&amp;quot;+.域名&amp;quot;</code> 或完整主机名，别写 <code>&amp;quot;*.域名&amp;quot;</code>。</p>
+<blockquote>[object Object]</blockquote>
+<hr>
+<h2 id="12-覆写脚本配好了运行时配置里却查无此物">12. 覆写脚本配好了，运行时配置里却查无此物</h2>
+<p><strong>症状</strong></p>
+<p>在客户端里选了覆写脚本、数据库里也确认绑定正确， 但最终生效的配置文件里既没有脚本加的节点，也没有脚本加的规则。</p>
+<p><strong>容易误判成</strong>：脚本写错了，或者客户端有 bug。</p>
+<p><strong>真正原因</strong>：<strong>配置没有重新生成</strong>。客户端只在特定时机（启动核心、更新订阅、 手动应用）才把「订阅 + 覆写」渲染成运行时配置。选完脚本不等于配置已经重建。</p>
+<p><strong>处理</strong></p>
+<pre><code class="lang-powershell"># 看运行时配置里到底有没有脚本的痕迹
+rg -A3 'hosts:' &quot;$env:APPDATA\&lt;客户端目录&gt;\config.yaml&quot;
+rg '&lt;脚本里定义的节点名&gt;' &quot;$env:APPDATA\&lt;客户端目录&gt;\config.yaml&quot;</code></pre>
+<p>没有 → 退出客户端重开（或重新应用配置），再查一次。 <strong>不要只看&quot;脚本保存成功&quot;，也不要看数据库里的绑定——那只是意图，不是结果。</strong></p>
+<hr>
+<h2 id="13-容器里的域名解析被宿主的假地址污染">13. 容器里的域名解析被宿主的假地址污染</h2>
+<p><strong>症状</strong></p>
+<p>容器内的代理服务能连外网，但解析内网域名时拿到 <code>198.18.x.x</code>， 连过去直接握手失败。用 IP + Host 头访问同一个站点却正常。</p>
+<p><strong>容易误判成</strong>：隧道没建好，或者站点挂了。</p>
+<p><strong>真正原因</strong>：容器默认 <code>nameserver 172.17.0.1</code>（Docker 内嵌 DNS）， 查询转给宿主；而宿主开着分流客户端的 TUN + <code>dns-hijack: any:53</code>， <strong>容器里的 DNS 查询同样被 fake-ip 处理</strong>。容器拿到假地址， 容器里又没有到 <code>198.18.0.0/16</code> 的路由，必然连不上。</p>
+<p><strong>怎么确认真凶</strong>：看客户端自己的 DNS 日志（aTrust 在 <code>/root/.aTrust/logs/xtunnel/dnsproxyAccess.log</code>），长这样：</p>
+<pre><code class="lang-json">{&quot;type&quot;:&quot;dns response&quot;,&quot;domain&quot;:&quot;vpn.example.cn&quot;,&quot;answers&quot;:[&quot;vpn.example.cn. 1 IN A 198.18.0.4&quot;],
+ &quot;ds&quot;:{&quot;type&quot;:&quot;outer@172.17.0.1:53&quot;}}</code></pre>
+<p><code>outer@172.17.0.1:53</code> 就是&quot;我转给宿主，宿主给了我一个假地址&quot;。</p>
+<p><strong>处理</strong></p>
+<pre><code class="lang-bash"># ① 让容器用自己的 DNS（内网 DNS 经隧道可达）
+docker exec -u root &lt;container&gt; sh -c \
+  &quot;printf 'nameserver &lt;内网DNS&gt;\nnameserver 223.5.5.5\n' &gt; /etc/resolv.conf&quot;
+
+# ② 清代理服务的缓存，否则它还拿着旧假地址
+docker exec &lt;container&gt; sh -c 'kill -HUP $(pgrep -x danted | head -1)'</code></pre>
+<p>想一劳永逸就在 <code>docker run</code> 时加 <code>--dns &amp;lt;内网DNS&amp;gt;</code>。</p>
+<p><strong>另一条正路</strong>：让上层分流客户端的 <code>hosts</code> 写死内网地址。 上层自己解析出 IP 再交给 SOCKS5，容器<strong>压根不需要解析域名</strong>， 污染自然绕开。这也是 hosts 那层为什么不能省。</p></section>
+  </main>
+</div>
+<script type="module">
+  // mermaid 是可选增强：拉不到 CDN 就退回代码块，不影响阅读
+  try {
+    const m = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
+    m.default.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+  } catch (e) { /* 忽略 */ }
+</script>
+</body>
+</html>

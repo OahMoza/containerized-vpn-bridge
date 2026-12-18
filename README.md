@@ -430,4 +430,36 @@ curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
 
 ---
 
-更多实战故障排查见 [`docs/PITFALLS.md`](./docs/PITFALLS.md)。
+## 12. 配套文档
+
+- [`docs/METHOD.md`](./docs/METHOD.md) —— **方法总结**：照着清单走一遍就能落地
+  （架构、端口契约、三层配置、验收判定表、排障速查、部署检查表）。
+- [`docs/ATRUST-DEPLOY.md`](./docs/ATRUST-DEPLOY.md) —— aTrust 客户端容器化的完整落地方案：
+  镜像与容器参数、客户端登录步骤、与 ttcloud 脚本的对接、验收与回滚。
+- [`docs/PITFALLS.md`](./docs/PITFALLS.md) —— 实战故障排查（DNS 假地址、代理缓存、规则顺序、隧道假活）。
+
+配套脚本：
+
+| 脚本 | 作用 |
+|---|---|
+| `scripts/run-atrust-container.sh` | 启动/重建 aTrust 容器（端口契约集中在这里） |
+| `scripts/start-atrust-client.sh` | 在容器里拉起 aTrust 图形客户端 |
+| `scripts/check-atrust-tunnel.sh` | 验证隧道是否真的建立（看路由条数，不看进程） |
+| `scripts/check-both-paths.sh` | 双线路对照验收 |
+| `examples/ttcloud-atrust-override.example.js` | 分流客户端覆写脚本：外部网络版（走容器） |
+| `examples/ttcloud-direct-override.example.js` | 分流客户端覆写脚本：办公网版（直连） |
+
+### 文档站点
+
+本仓库的 Markdown 会生成一个零依赖的静态站点（根目录 `index.html`）：
+
+```bash
+npm run build     # 重新生成 index.html
+npm run dev       # 本地预览 http://127.0.0.1:4173/
+```
+
+生成器在 `scripts/build-site.mjs`（不装任何依赖，`node` 直接跑），
+静态服务器在 `scripts/serve-site.mjs`。
+
+
+[![Powered by Alma](https://alma.now/badge.svg)](https://alma.now)

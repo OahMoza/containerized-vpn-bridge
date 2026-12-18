@@ -1,0 +1,17 @@
+{
+  "name": "containerized-vpn-bridge-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "容器化远程接入客户端方案的文档站点（零依赖静态生成）",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "dev": "node scripts/serve-site.mjs",
+    "preview": "node scripts/serve-site.mjs",
+    "start": "node scripts/serve-site.mjs"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=18"
+  }
+}
