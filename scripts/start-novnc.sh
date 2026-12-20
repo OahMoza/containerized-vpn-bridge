@@ -49,7 +49,7 @@ nohup "$EXE" \
   -h "$VNC_HOST" \
   -p "$VNC_PORT" \
   --basic-ui \
-  --novnc-params "autoconnect=1,resize=scale" \
+  --novnc-params "resize=scale" \
   >/dev/null 2>&1 &
 
 sleep 2

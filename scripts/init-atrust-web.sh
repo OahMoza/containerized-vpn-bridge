@@ -57,7 +57,7 @@ cat > "$HTML" <<EOF
     <h1>${NAME} 远程桌面</h1>
     <p>这个域名由 Kiri 转发到容器的 80 端口，现在是一个跳转到 noVNC 的入口。</p>
     <p>正在跳转……如果没有自动跳转，点下面的按钮：</p>
-    <a class="btn" id="go" href="${NOVNC}/vnc.html?autoconnect=1&resize=scale">打开远程桌面</a>
+    <a class="btn" id="go" href="${NOVNC}/vnc.html?path=vnc&autoconnect=1&resize=scale">打开远程桌面</a>
     <div class="meta">
       <p>noVNC 地址：<code>${NOVNC}</code></p>
       <p>如提示输入密码，用容器里的 VNC 密码（8 位以内）。</p>
@@ -84,7 +84,7 @@ docker exec -u root "$NAME" sh -c \
 sleep 1
 if docker exec "$NAME" sh -c "ps aux | grep -q '[h]ttpd -p 80'"; then
   echo "容器 80 端口已就绪：http://${NAME}.kiri.local/"
-  echo "跳转目标：${NOVNC}/vnc.html?autoconnect=1&resize=scale"
+  echo "跳转目标：${NOVNC}/vnc.html?path=vnc&autoconnect=1&resize=scale"
   echo "提示：这条链路要经过 Kiri 的转发，首次打开可能要好几秒；"
   echo "      直接用 ${NOVNC}/ 会快很多。"
 else

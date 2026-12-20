@@ -391,3 +391,42 @@ GUI 客户端要人手动拉起。
 
 另外，GUI 客户端的登录态存在 `/usr/share/sangfor/.aTrust`，
 **不在** `/root` 下。只挂 `/root` 的话，容器重建 = 登录态丢失，要重新登录。
+
+---
+
+## 16. noVNC 打开后报 WebSocket 1006 / 404
+
+**症状**
+
+noVNC 页面能打开，但控制台报
+`WebSocket connection to 'ws://127.0.0.1:18080/websockify' failed`，
+随后 `Failed when connecting: Connection closed (code: 1006)`。
+
+**容易误判成**：VNC 服务挂了，或者端口映射不对。
+
+**真正原因**：**WebSocket 路径不对**。
+
+noVNC 自带页面 `vnc.html` 的默认 `path` 是 `websockify`，
+而 easy-novnc 实际监听的 WebSocket 路径是 **`/vnc`**。
+直接打开 `http://127.0.0.1:18080/vnc.html` 就会去连 `/websockify` → 404 → 1006。
+
+**处理**
+
+不用 `vnc.html` 裸开，从 easy-novnc 的根路径进去（它内置了带正确 `path` 的表单）：
+
+    http://127.0.0.1:18080/          （点 Connect）
+
+或者在 URL 里显式带上参数：
+
+    http://127.0.0.1:18080/vnc.html?path=vnc&autoconnect=1&resize=scale
+
+**验证方法**（用 Windows 自带的 WebSocket 客户端发一次握手）：
+
+```powershell
+$ws = [Net.WebSockets.ClientWebSocket]::new()
+$t = $ws.ConnectAsync('ws://127.0.0.1:18080/vnc', [Threading.CancellationToken]::None)
+$t.Wait(8000) | Out-Null
+$ws.State    # Open = 正常
+```
+
+对照组：把路径换成 `/websockify` 会得到 `404`。
