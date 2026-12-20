@@ -444,6 +444,8 @@ curl -q --noproxy '' --socks5-hostname 127.0.0.1:1080 \
 |---|---|
 | `scripts/run-atrust-container.sh` | 启动/重建 aTrust 容器（端口契约集中在这里） |
 | `scripts/start-atrust-client.sh` | 在容器里拉起 aTrust 图形客户端 |
+| `scripts/start-novnc.sh` | 在宿主侧启动 easy-novnc（浏览器版远程桌面） |
+| `scripts/init-atrust-web.sh` | 在容器 80 端口放跳转页，让 `<容器名>.kiri.local` 可用 |
 | `scripts/check-atrust-tunnel.sh` | 验证隧道是否真的建立（看路由条数，不看进程） |
 | `scripts/check-both-paths.sh` | 双线路对照验收 |
 | `examples/ttcloud-atrust-override.example.js` | 分流客户端覆写脚本：外部网络版（走容器） |

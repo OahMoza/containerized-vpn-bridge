@@ -269,22 +269,37 @@ docker exec atrust sh -c 'kill -HUP $(pgrep -x danted | head -1)'
 
 ### 4.1 进容器
 
+aTrust 是 GUI 客户端，进桌面只能走 VNC。两条路：
+
 ```bash
-# 方式一：浏览器远程桌面（aTrust 是 GUI 客户端，这是唯一能完成登录的方式）
-#   打开 http://127.0.0.1:18080/  → 点 Connect → 输入 VNC 密码 → Enter
-#   （Windows 端 easy-novnc 转发到 127.0.0.1:5901）
+# 方式一（推荐，快）：Windows 侧 easy-novnc → 容器 VNC
+#   先确保 noVNC 在跑（机器重启后它就没了）：
+wsl -d kiri -- sh /mnt/c/<你的路径>/scripts/start-novnc.sh
+#   然后浏览器打开 http://127.0.0.1:18080/ → 输入 VNC 密码
 
-# 方式二：本地 VNC 客户端连 127.0.0.1:5901
+# 方式二：容器域名（Kiri 自动分配的）
+#   http://atrust.kiri.local/
+#   需要先在容器 80 端口放一个跳转页：
+wsl -d kiri -- sh /mnt/c/<你的路径>/scripts/init-atrust-web.sh atrust
 
-# 方式三：命令行进容器（只能做验证，登录还得靠 GUI）
+# 方式三：本地 VNC 客户端直连 127.0.0.1:5901
+
+# 方式四：命令行进容器（只能做验证，登录还得靠 GUI）
 docker exec -it atrust bash
 ```
 
-容器**没有**做 aTrust 自启动，所以第一次要手动拉起托盘（也可以在桌面双击 aTrust 图标）：
+**两条路的差别**：域名那条要经过 Kiri 的转发链路（Kiri → 容器内 tinyproxy → 容器 80），
+**首次打开要 7–9 秒**；直连 `127.0.0.1:18080` 是 0.1 秒。日常用直连，域名留给别人访问。
+
+容器**没有**做 aTrust 自启动，所以重启后要手动拉起托盘（也可以在桌面双击 aTrust 图标）：
 
 ```bash
 ./scripts/start-atrust-client.sh atrust
 ```
+
+> ⚠️ **机器/Kiri 重启后，隧道会断**。容器一起重启，aTrust 的登录态（存在
+> `/usr/share/sangfor/.aTrust`）回到镜像初始状态，需要重新用公司域名登录一次。
+> 判据还是路由条数：`ip route show table all | grep -c utun`，个位数就是没登录。
 
 ### 4.2 用公司域名登录
 

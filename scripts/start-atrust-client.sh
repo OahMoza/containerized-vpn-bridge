@@ -18,7 +18,9 @@ if ! docker container inspect "$NAME" >/dev/null 2>&1; then
 fi
 
 # 已经在跑就别重复拉起（aTrust 托盘是单例，重复启动会打架）
-if docker exec "$NAME" sh -c "pgrep -f 'aTrustTray' >/dev/null 2>&1"; then
+# 注意：必须用 pgrep -x 精确匹配进程名。用 -f 的话，
+# 这条命令自己的命令行里就含 "aTrustTray"，会自己匹配自己 → 假阳性。
+if docker exec "$NAME" sh -c "pgrep -x aTrustTray >/dev/null 2>&1"; then
   echo "aTrust 托盘已经在运行了。"
 else
   # DISPLAY / XAUTHORITY 要指向容器里那个 tigervnc 会话

@@ -324,3 +324,70 @@ docker exec <container> sh -c 'kill -HUP $(pgrep -x danted | head -1)'
 **另一条正路**：让上层分流客户端的 `hosts` 写死内网地址。
 上层自己解析出 IP 再交给 SOCKS5，容器**压根不需要解析域名**，
 污染自然绕开。这也是 hosts 那层为什么不能省。
+
+---
+
+## 14. `http://<容器名>.kiri.local/` 返回 500
+
+**症状**
+
+用容器运行时（Kiri）自动分配的域名访问容器里的服务，浏览器报 500；
+或者根本不知道该填哪个端口。
+
+**容易误判成**：域名写错了，或者端口映射没配对。
+
+**真正原因**：**域名本身是对的**，错的是"容器里没有能被它访问的 HTTP 服务"。
+
+Kiri 的规则实测是：`<容器名>.kiri.local` → **容器内的 80 端口**
+（响应头里能看到 `Via: ... tinyproxy`，说明转发链路是
+`Kiri → 容器内 tinyproxy → 容器 80`）。
+
+我们的 aTrust 容器只监听 1080(SOCKS5) / 8888(HTTP代理) / 5901(VNC) / 20000，
+**一个网页服务都没有** → Kiri 转发过去没有 HTTP 可回 → 500。
+
+**处理**
+
+在容器的 80 端口放一个页面（跳转到 noVNC 之类）：
+
+```sh
+# busybox 自带 httpd，不用装任何东西
+docker exec -u root <container> mkdir -p /var/www/kiri
+docker cp ./index.html <container>:/var/www/kiri/index.html
+docker exec -u root <container> sh -c \
+  "nohup busybox httpd -p 80 -h /var/www/kiri -f >/tmp/httpd.log 2>&1 &"
+```
+
+**注意**：这条链路慢（实测 7–9 秒），因为绕了 Kiri → tinyproxy → 80。
+能用，但日常还是直连宿主上的 noVNC 端口快得多。
+
+---
+
+## 15. 容器重启后，客户端没起来 / 隧道是断的
+
+**症状**
+
+机器重启或容器运行时重启之后，容器 `Up` 但：
+隧道路由只有个位数、桌面里没有客户端窗口、noVNC 里黑屏。
+
+**容易误判成**：客户端坏了，要重装。
+
+**真正原因**：**镜像没有做客户端自启动**。容器起来只跑代理和 VNC，
+GUI 客户端要人手动拉起。
+
+**处理**
+
+```bash
+./scripts/start-atrust-client.sh <container>
+```
+
+脚本会拉起托盘并打印隧道状态。
+
+**写这类脚本时的两个坑**（都踩过）：
+
+1. `pgrep -f 'aTrustTray'` 会**匹配到自己**（执行这条命令的 shell 命令行里就有这个字符串），
+   结果永远判定"已在运行"。用 `pgrep -x aTrustTray` 精确匹配进程名。
+2. `pkill -f 'httpd -p 80'` 同理会**把自己杀掉**，命令直接中断。
+   用 `pkill -x httpd`。
+
+另外，GUI 客户端的登录态存在 `/usr/share/sangfor/.aTrust`，
+**不在** `/root` 下。只挂 `/root` 的话，容器重建 = 登录态丢失，要重新登录。
