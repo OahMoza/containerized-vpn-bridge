@@ -35,7 +35,14 @@ function main(config) {
   if (!Array.isArray(config.dns["fake-ip-filter"])) config.dns["fake-ip-filter"] = [];
   if (!config.dns["nameserver-policy"]) config.dns["nameserver-policy"] = {};
 
-  const internalDomains = ["+.<internal_test_domain>", "+.<internal_corp_domain>"];
+  // 注意：最后一项是 aTrust 自己的网关域名（<vpn_portal_domain>）。
+  // 它必须排除在 fake-ip 之外 —— 否则容器里的 aTrust 拿不到真实网关 IP，
+  // 登录时会报 "Operation failed due to disconnection with the server"。
+  const internalDomains = [
+    "+.<internal_test_domain>",
+    "+.<internal_corp_domain>",
+    "<vpn_portal_domain>",
+  ];
   for (const d of internalDomains) {
     if (!config.dns["fake-ip-filter"].includes(d)) config.dns["fake-ip-filter"].push(d);
     config.dns["nameserver-policy"][d] = internalDns;

@@ -430,3 +430,59 @@ $ws.State    # Open = 正常
 ```
 
 对照组：把路径换成 `/websockify` 会得到 `404`。
+
+---
+
+## 17. 登录报 "Operation failed due to disconnection with the server"
+
+**症状**
+
+在容器里的 aTrust 登录框输入账号密码，点登录后报
+
+    Operation failed due to disconnection with the server.
+    Please check the network and try again.
+
+但容器能上网，隧道之前也是好的。
+
+**容易误判成**：网关挂了 / 账号被锁 / 密码错。
+
+**真正原因**：**aTrust 自己的网关域名被分流客户端的 fake-ip 劫持了**。
+
+容器里的 aTrust 登录时要解析 `<vpn_portal_domain>` 去连网关（真实 IP 是公网网关地址）。
+如果这个域名没进 `fake-ip-filter`，容器拿到的是 `198.18.x.x` 假地址，
+连过去当然不通 → 报"无法连接服务器"。
+
+而且 **容器里改 `/etc/resolv.conf` 也救不了**：分流客户端的 TUN 配置了
+`dns-hijack: any:53`，容器发出的 DNS 查询照样被它接管。
+所以必须在上层（分流客户端）把这个域名排除出 fake-ip 池。
+
+**排查方法**（绕过 fake-ip 查真实 IP）：
+
+```bash
+# DoH 查真实地址
+curl -s "https://doh.pub/dns-query?name=<vpn_portal_domain>&type=A" -H "accept: application/dns-json"
+# 答案里的 IP 应该和 aTrust 隧道连的网关 IP 一致：
+#   docker exec atrust sh -c "ss -tnp | grep aTrustXtunnel"
+```
+
+再对比容器里的解析结果：
+
+```bash
+docker exec atrust getent hosts <vpn_portal_domain>
+# 拿到 198.18.x.x  → 就是这个问题
+```
+
+**处理**：把网关域名加进分流客户端覆写脚本的 **DNS 兜底那一层**（不是只加 hosts）：
+
+```js
+const internalDomains = [
+  "+.<internal_test_domain>",
+  "+.<internal_corp_domain>",
+  "<vpn_portal_domain>",      // ← aTrust 网关域名，必须排除 fake-ip
+];
+```
+
+然后**重启客户端**让配置重新生成。
+
+**顺带一个坑**：容器重启后 `/etc/resolv.conf` 会被重置回宿主 DNS。
+配合这条 —— 光是改 resolv.conf 不够，要从上层把域名排除出 fake-ip。
